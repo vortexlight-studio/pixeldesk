@@ -27,11 +27,12 @@ const $ = (s) => document.querySelector(s);
    1. Storage Keys & State (compatible with original 设计导航 keys)
    ========================================================================== */
 const LS_PIN = "dnav.pins.v1";
-const LS_THEME = "dnav.theme.v1";
 const LS_CUSTOM = "dnav.custom.v1";
 const LS_RECENT = "dnav.recent.v1";
 const LS_DENSITY = "dnav.density.v1";
 const LS_BRIEF = "dnav.brief.v1";
+try { localStorage.removeItem("dnav.theme.v1"); } catch {}
+document.documentElement.removeAttribute("data-theme");
 
 let viewMode = null;
 let query = "";
@@ -384,8 +385,152 @@ function relTime(t) {
 (function initHeaderMeta() {
   const now = new Date();
   const WD_CN = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  const d = now.getDate();
+
+  // 1. Solar date pill: 2026年12月26日 星期六
+  const pillSolar = $("#pillSolar");
+  if (pillSolar) pillSolar.textContent = `${y}年${m}月${d}日 ${WD_CN[now.getDay()]}`;
+
+  // 2. Lunar date pill (1900-2100 table): 农历十一月十八
+  const LUNAR = [
+    0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,
+    0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,
+    0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,
+    0x06566,0x0d4a0,0x0ea50,0x06e95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,
+    0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,
+    0x06ca0,0x0b550,0x15355,0x04da0,0x0a5d0,0x14573,0x052d0,0x0a9a8,0x0e950,0x06aa0,
+    0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,
+    0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,
+    0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,
+    0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x05ac0,0x0ab60,0x096d5,0x092e0,
+    0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,
+    0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,
+    0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,
+    0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,
+    0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,
+    0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,
+    0x0a2e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,
+    0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,
+    0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,
+    0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150,0x0f252,
+    0x0d520
+  ];
+  const CN_M = ["正","二","三","四","五","六","七","八","九","十","十一","十二"];
+  const CN_D = ["初一","初二","初三","初四","初五","初六","初七","初八","初九","初十",
+    "十一","十二","十三","十四","十五","十六","十七","十八","十九","二十",
+    "廿一","廿二","廿三","廿四","廿五","廿六","廿七","廿八","廿九","三十"];
+  const leapMonth = (yr) => LUNAR[yr - 1900] & 0xf;
+  const leapDays = (yr) => (leapMonth(yr) ? ((LUNAR[yr - 1900] & 0x10000) ? 30 : 29) : 0);
+  const monthDays = (yr, mo) => ((LUNAR[yr - 1900] & (0x10000 >> mo)) ? 30 : 29);
+  const yearDays = (yr) => {
+    let s = 348;
+    for (let i = 0x8000; i > 0x8; i >>= 1) s += (LUNAR[yr - 1900] & i) ? 1 : 0;
+    return s + leapDays(yr);
+  };
+  function solarToLunar(yr, mo, da) {
+    let offset = Math.floor((Date.UTC(yr, mo - 1, da) - Date.UTC(1900, 0, 31)) / 86400000);
+    let i = 1900;
+    let temp = 0;
+    for (; i < 2101 && offset > 0; i++) { temp = yearDays(i); offset -= temp; }
+    if (offset < 0) { offset += temp; i--; }
+    const ly = i;
+    const leap = leapMonth(ly);
+    let isLeap = false;
+    let j = 1;
+    for (; j < 13 && offset > 0; j++) {
+      if (leap > 0 && j === leap + 1 && !isLeap) { --j; isLeap = true; temp = leapDays(ly); }
+      else temp = monthDays(ly, j);
+      if (isLeap && j === leap + 1) isLeap = false;
+      offset -= temp;
+    }
+    if (offset === 0 && leap > 0 && j === leap + 1) {
+      if (isLeap) isLeap = false;
+      else { isLeap = true; --j; }
+    }
+    if (offset < 0) { offset += temp; --j; }
+    return `农历${isLeap ? "闰" : ""}${CN_M[j - 1]}月${CN_D[offset]}`;
+  }
+
+  const pillLunar = $("#pillLunar");
+  if (pillLunar && y >= 1900 && y <= 2100) pillLunar.textContent = solarToLunar(y, m, d);
+
+  // 3. Solar term pill: 冬至 · 距小寒 10 天
+  const D2R = Math.PI / 180;
+  function jdFromDate(yr, mo, da) {
+    if (mo <= 2) { mo += 12; yr -= 1; }
+    const A = Math.floor(yr / 100);
+    const B = 2 - A + Math.floor(A / 4);
+    return Math.floor(365.25 * (yr + 4716)) + Math.floor(30.6001 * (mo + 1)) + da + B - 1524.5;
+  }
+  function dateFromJD(jd) {
+    const z = Math.floor(jd + 0.5);
+    const f = jd + 0.5 - z;
+    let a = z;
+    if (z >= 2299161) {
+      const al = Math.floor((z - 1867216.25) / 36524.25);
+      a = z + 1 + al - Math.floor(al / 4);
+    }
+    const b = a + 1524;
+    const c = Math.floor((b - 122.1) / 365.25);
+    const dd = Math.floor(365.25 * c);
+    const e = Math.floor((b - dd) / 30.6001);
+    const day = Math.floor(b - dd - Math.floor(30.6001 * e) + f);
+    const month = e < 14 ? e - 1 : e - 13;
+    const year = month > 2 ? c - 4716 : c - 4715;
+    return Date.UTC(year, month - 1, day);
+  }
+  function sunLong(jd) {
+    const T = (jd - 2451545) / 36525;
+    const L0 = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
+    const M = 357.52911 + 35999.05029 * T - 0.0001537 * T * T;
+    const C = (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(M * D2R)
+      + (0.019993 - 0.000101 * T) * Math.sin(2 * M * D2R) + 0.000289 * Math.sin(3 * M * D2R);
+    const w = 125.04 - 1934.136 * T;
+    const app = L0 + C - 0.00569 - 0.00478 * Math.sin(w * D2R);
+    return ((app % 360) + 360) % 360;
+  }
+  const DEGS = [285,300,315,330,345,0,15,30,45,60,75,90,105,120,135,150,165,180,195,210,225,240,255,270];
+  const TNAMES = ["小寒","大寒","立春","雨水","惊蛰","春分","清明","谷雨","立夏","小满","芒种","夏至","小暑","大暑","立秋","处暑","白露","秋分","寒露","霜降","立冬","小雪","大雪","冬至"];
+  function yearTerms(yr) {
+    const list = [];
+    for (let idx = 0; idx < 24; idx++) {
+      const deg = DEGS[idx];
+      const approxMonth = Math.floor(idx / 2) + 1;
+      const approxDay = idx % 2 === 0 ? 6 : 21;
+      let jd = jdFromDate(yr, approxMonth, approxDay);
+      for (let k = 0; k < 7; k++) {
+        const diff = ((deg - sunLong(jd) + 540) % 360) - 180;
+        jd += diff / 0.985647;
+      }
+      list.push({ name: TNAMES[idx], utc: dateFromJD(jd + 8 / 24) });
+    }
+    return list;
+  }
+  const todayUTC = Date.UTC(y, m - 1, d);
+  const allTerms = [...yearTerms(y - 1), ...yearTerms(y), ...yearTerms(y + 1)].sort((a, b) => a.utc - b.utc);
+  let curTerm = allTerms[0];
+  let nextTerm = allTerms[1];
+  for (let i = 0; i < allTerms.length - 1; i++) {
+    if (allTerms[i].utc <= todayUTC && todayUTC < allTerms[i + 1].utc) {
+      curTerm = allTerms[i];
+      nextTerm = allTerms[i + 1];
+      break;
+    }
+  }
+  const pillTerm = $("#pillTerm");
+  if (pillTerm && curTerm && nextTerm) {
+    if (curTerm.utc === todayUTC) {
+      pillTerm.textContent = `今日${curTerm.name}`;
+    } else {
+      const daysLeft = Math.round((nextTerm.utc - todayUTC) / 86400000);
+      pillTerm.textContent = `${curTerm.name} · 距${nextTerm.name} ${daysLeft} 天`;
+    }
+  }
+
   const bpDate = $("#bpDate");
-  if (bpDate) bpDate.textContent = `${now.getMonth() + 1}/${now.getDate()} ${WD_CN[now.getDay()]}`;
+  if (bpDate) bpDate.textContent = `${m}/${d} ${WD_CN[now.getDay()]}`;
   const lc = $("#ledeCount");
   if (lc) lc.textContent = String(TOTAL_ITEMS);
 })();
@@ -525,9 +670,10 @@ const navlist = $("#navlist");
 const searchInput = $("#search");
 const clearBtn = $("#clearBtn");
 const searchBtn = $("#searchBtn");
+const searchGoBtn = $("#searchGoBtn");
 const wrapEl = document.querySelector(".searchwrap");
 const kbdEl = $("#searchKbd");
-if (kbdEl) kbdEl.textContent = /Mac|iPhone|iPad/i.test(navigator.platform || "") ? "⌘K" : "Ctrl K";
+if (kbdEl) kbdEl.textContent = "Ctrl K";
 
 function linkKey(l) {
   return l.classList.contains("navall")
@@ -713,9 +859,10 @@ function renderPinStrip() {
     )
   );
   if (!strip.children.length) {
-    const DEF = ["Pinterest", "小红书", "花瓣", "ChatGPT", "即梦 AI", "Behance", "Dribbble"];
-    ALL.forEach((it) => {
-      if (DEF.includes(it.name)) mk(it.name, it.url, it.desc);
+    const DEF = ["Behance", "Dribbble", "Pinterest", "小红书", "花瓣", "ChatGPT"];
+    DEF.forEach((n) => {
+      const hit = ALL.find((it) => it.name === n);
+      if (hit) mk(hit.name, hit.url, hit.desc);
     });
   }
 }
@@ -907,7 +1054,8 @@ searchInput.addEventListener("input", () => {
   if (palOpen) renderPal();
 });
 clearBtn.addEventListener("click", resetSearch);
-searchBtn.addEventListener("click", executeExplicitSearch);
+searchBtn?.addEventListener("click", executeExplicitSearch);
+searchGoBtn?.addEventListener("click", executeExplicitSearch);
 
 /* ==========================================================================
    9. Ctrl K Command Palette
@@ -1337,31 +1485,6 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-/* Theme toggle */
-const root = document.documentElement;
-const sysDark = matchMedia("(prefers-color-scheme: dark)");
-let themeMode = "light";
-try {
-  const saved = localStorage.getItem(LS_THEME);
-  if (saved === "dark") themeMode = "dark";
-  else if (saved === "system") themeMode = sysDark.matches ? "dark" : "light";
-} catch {}
-function applyTheme() {
-  root.dataset.theme = themeMode;
-  const btn = $("#themeBtn");
-  if (btn) {
-    const isDark = themeMode === "dark";
-    btn.setAttribute("aria-pressed", String(isDark));
-    btn.title = isDark ? "切换为浅色模式" : "切换为深色模式";
-  }
-  try { localStorage.setItem(LS_THEME, themeMode); } catch {}
-}
-$("#themeBtn")?.addEventListener("click", () => {
-  themeMode = themeMode === "dark" ? "light" : "dark";
-  applyTheme();
-});
-applyTheme();
-
 /* Scroll to top & Scroll UI */
 const toTop = $("#toTop");
 toTop?.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
@@ -1441,7 +1564,7 @@ const MOIRE_PRESETS = {
 };
 
 const studio = {
-  open: false,
+  open: true,
   tool: "upscale",
   sourceCanvas: null,
   resultCanvas: null,
@@ -1508,11 +1631,10 @@ function openStudioTool(toolId, scrollIntoView = false) {
   studio.tool = toolId;
   $("#pdeskStudio").hidden = false;
 
-  document.querySelectorAll("#topToolsSec > .pdesk-cards .pdesk-card").forEach((c) => {
-    c.classList.toggle("on", c.dataset.tool === toolId);
-  });
   document.querySelectorAll("[data-pds-tab]").forEach((t) => {
-    t.classList.toggle("on", t.dataset.pdsTab === toolId);
+    const isOn = t.dataset.pdsTab === toolId;
+    t.classList.toggle("on", isOn);
+    t.setAttribute("aria-selected", String(isOn));
   });
 
   $("#controls-upscale").hidden = toolId !== "upscale";
@@ -1808,37 +1930,9 @@ function scheduleBatchReconvert() {
 }
 
 (function wireTopStudioEvents() {
-  // Click or drag-drop onto the 3 top pinned cards
-  document.querySelectorAll("#topToolsSec > .pdesk-cards .pdesk-card").forEach((card) => {
-    const tId = card.dataset.tool;
-    card.addEventListener("click", () => {
-      if (studio.open && studio.tool === tId) {
-        closeStudio();
-      } else {
-        openStudioTool(tId, false);
-      }
-    });
-    card.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      card.classList.add("is-dragover");
-    });
-    card.addEventListener("dragleave", () => card.classList.remove("is-dragover"));
-    card.addEventListener("drop", (e) => {
-      e.preventDefault();
-      card.classList.remove("is-dragover");
-      const files = e.dataTransfer?.files;
-      openStudioTool(tId, false);
-      if (files?.length) {
-        if (tId === "convert") addBatchFiles(files);
-        else loadSingleImageFile(files[0]);
-      }
-    });
-  });
-
   document.querySelectorAll("[data-pds-tab]").forEach((t) => {
     t.addEventListener("click", () => openStudioTool(t.dataset.pdsTab, false));
   });
-  $("#pdsCloseBtn").addEventListener("click", closeStudio);
 
   // Single stage inputs
   $("#pickSingleBtn").addEventListener("click", (e) => {
@@ -2080,6 +2174,7 @@ function scheduleBatchReconvert() {
    12. Initial Render Bootstrap
    ========================================================================== */
 showAllCats();
+openStudioTool("upscale", false);
 syncFormatUI();
 updatePinCount();
 apply();

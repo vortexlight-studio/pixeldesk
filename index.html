@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html data-theme="light" lang="zh-CN">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PixelDesk · Search World</title>
-  <meta name="description" content="PixelDesk · Search World：置顶高清放大、清除摩尔纹、格式转换三大常用图像工作台，汇聚精选设计灵感、素材资源、AI 实验室与 AI 名词解释。" />
+  <meta name="description" content="PixelDesk · Search World：默认展开高清放大、清除摩尔纹、格式转换三大纯本地图像工具，汇聚精选设计灵感、素材资源、AI 实验室与 AI 名词解释。" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -17,15 +17,6 @@
       <div class="brand">
         <span class="mark">P/</span>
         <span class="name">PixelDesk</span>
-        <button aria-label="切换深色 / 浅色模式" class="themebtn" id="themeBtn" title="切换深色 / 浅色模式" type="button">
-          <svg class="sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="4.2"/>
-            <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4L17 7M7 17l-1.6 1.6"/>
-          </svg>
-          <svg class="moon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
-            <path d="M20.5 14.4A8.6 8.6 0 1 1 9.6 3.5a7 7 0 0 0 10.9 10.9z"/>
-          </svg>
-        </button>
       </div>
 
       <nav class="navlist" id="navlist"></nav>
@@ -41,12 +32,27 @@
     </aside>
 
     <main>
-      <!-- 刊头：Search World + 今日简报 -->
+      <!-- 刊头：Search World + 日期/农历/节气胶囊 + 今日简报 -->
       <div class="heroz">
         <header class="masthead">
           <div class="m-row">
             <div class="m-left">
               <h1 class="m-title">Search <span>World</span></h1>
+              <div class="m-pills">
+                <span class="m-pill">
+                  <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+                    <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
+                  </svg>
+                  <span id="pillSolar">2026年12月26日 星期六</span>
+                </span>
+                <span class="m-pill">
+                  <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path d="M20.5 14.4A8.6 8.6 0 1 1 9.6 3.5a7 7 0 0 0 10.9 10.9z"/>
+                  </svg>
+                  <span id="pillLunar">农历十一月十八</span>
+                </span>
+                <span class="m-pill m-pill-term" id="pillTerm">冬至 · 距小寒 10 天</span>
+              </div>
             </div>
             <button class="briefpill" id="briefPill" title="打开今日简报" type="button">
               <span aria-hidden="true" class="bp-ico">
@@ -67,121 +73,60 @@
         </header>
       </div>
 
-      <!-- 吸顶搜索栏（带可点击「搜索」按钮 + Ctrl K 命令面板 + Quick Access） -->
+      <!-- 纯白搜索框（浅灰提示文字） + 下方纯白胶囊 QUICK ACCESS -->
       <div class="toolbar" id="toolbar">
         <div class="searchwrap">
-          <svg fill="none" height="19" stroke="currentColor" stroke-linecap="round" stroke-width="2" viewBox="0 0 24 24" width="19">
-            <circle cx="11" cy="11" r="7"/>
-            <path d="M20 20l-3.5-3.5"/>
-          </svg>
-          <input autocomplete="off" id="search" placeholder="搜索工具、站点、域名、用途或 AI 名词..." spellcheck="false" type="text" aria-label="搜索工具、站点或 AI 名词" />
+          <button class="search-ico-btn" id="searchBtn" type="button" title="点击搜索" aria-label="点击搜索">
+            <svg fill="none" height="19" stroke="currentColor" stroke-linecap="round" stroke-width="2" viewBox="0 0 24 24" width="19">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="M20 20l-3.5-3.5"/>
+            </svg>
+          </button>
+          <input autocomplete="off" id="search" placeholder="搜索站点、域名或用途 (支持快捷键)..." spellcheck="false" type="text" aria-label="搜索工具、站点或 AI 名词" />
           <button aria-label="清空搜索" class="clearbtn" id="clearBtn" title="清空搜索 (Esc)" type="button">
             <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.4" viewBox="0 0 24 24">
               <path d="M6 6l12 12M18 6L6 18"/>
             </svg>
           </button>
           <span aria-hidden="true" class="kbdhint" id="searchKbd">Ctrl K</span>
-          <button class="searchbtn" id="searchBtn" type="button" title="立即搜索">
-            <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2" viewBox="0 0 24 24">
-              <circle cx="11" cy="11" r="7"/>
-              <path d="M20 20l-3.5-3.5"/>
-            </svg>
-            <span>搜索</span>
-          </button>
+          <button class="search-go-btn" id="searchGoBtn" type="button">搜索</button>
           <div class="palette" id="palette"></div>
         </div>
         <span class="hint" id="resultHint"></span>
-        <div class="qa-row" hidden id="qaRow">
-          <span class="qa-label">Quick Access:</span>
-          <div class="pinrow" hidden id="pinStrip"></div>
+        <div class="qa-row" id="qaRow">
+          <span class="qa-label">QUICK ACCESS:</span>
+          <div class="pinrow" id="pinStrip"></div>
         </div>
       </div>
 
-      <!-- 置顶三大常用工具：高清放大 · 清除摩尔纹 · 格式转换 -->
-      <section class="pdesk-top" id="topToolsSec" aria-label="常用图像工具">
-        <div class="pdesk-head">
-          <h2>常用图像工具</h2>
-          <span class="pen">Quick Studio</span>
-          <span class="pdesk-badge">纯本地处理 · 零上传 · 支持拖入图片或 Ctrl/⌘+V 粘贴</span>
-        </div>
-
-        <div class="pdesk-cards">
-          <button type="button" class="pdesk-card" data-tool="upscale">
-            <div>
-              <div class="pdc-top">
-                <span class="pdc-ico">
-                  <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                    <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>
-                    <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
-                  </svg>
-                </span>
-                <span class="pdc-titles">
-                  <span class="pdc-name">高清放大</span>
-                  <span class="pdc-tag">2× / 3× / 4× HD UPSCALE</span>
-                </span>
-              </div>
-              <p class="pdc-desc">渐进式重采样与 YCbCr 边缘自适应锐化，支持分屏滑块与 2.5× 放大镜对比，附 Bigjpg / Topaz 直达。</p>
-            </div>
-            <div class="pdc-foot">
-              <span>点击打开或拖入图片</span>
-              <span class="pdc-hint">PNG / JPG / WebP</span>
-            </div>
-          </button>
-
-          <button type="button" class="pdesk-card" data-tool="moire">
-            <div>
-              <div class="pdc-top">
-                <span class="pdc-ico">
-                  <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                    <circle cx="12" cy="12" r="9"/>
-                    <path d="M3.6 9h16.8M3.6 15h16.8M9 3.6v16.8M15 3.6v16.8"/>
-                  </svg>
-                </span>
-                <span class="pdc-titles">
-                  <span class="pdc-name">清除摩尔纹</span>
-                  <span class="pdc-tag">CHROMA &amp; LUMA DESPECKLE</span>
-                </span>
-              </div>
-              <p class="pdc-desc">针对手机翻拍屏幕彩虹纹与印刷品扫描网点纹，消除干涉彩纹并保护文字与轮廓锐度。</p>
-            </div>
-            <div class="pdc-foot">
-              <span>点击打开或拖入图片</span>
-              <span class="pdc-hint">去屏摄彩纹 / 网点</span>
-            </div>
-          </button>
-
-          <button type="button" class="pdesk-card" data-tool="convert">
-            <div>
-              <div class="pdc-top">
-                <span class="pdc-ico">
-                  <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                    <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-                    <polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-                  </svg>
-                </span>
-                <span class="pdc-titles">
-                  <span class="pdc-name">格式转换</span>
-                  <span class="pdc-tag">BATCH FORMAT &amp; ICO / ZIP</span>
-                </span>
-              </div>
-              <p class="pdc-desc">单张或多张批量本地转换 WebP、PNG、JPG、多尺寸 .ICO 图标与 BMP 位图，支持 ZIP 一键打包。</p>
-            </div>
-            <div class="pdc-foot">
-              <span>点击打开或批量拖入</span>
-              <span class="pdc-hint">WebP / PNG / JPG / ICO</span>
-            </div>
-          </button>
-        </div>
-
-        <!-- 点击或拖入图片后展开的内联图像实操工作台 -->
-        <div class="pdesk-studio" id="pdeskStudio" hidden>
+      <!-- 置顶三大常用工具（默认直接展开，纯白背景）：高清放大 · 清除摩尔纹 · 格式转换 -->
+      <section class="pdesk-top" id="topToolsSec" aria-label="常用图像工作台">
+        <div class="pdesk-studio" id="pdeskStudio">
           <div class="pds-bar">
-            <div class="pds-tabs" role="tablist">
-              <button type="button" class="pds-tab on" data-pds-tab="upscale">高清放大</button>
-              <button type="button" class="pds-tab" data-pds-tab="moire">清除摩尔纹</button>
-              <button type="button" class="pds-tab" data-pds-tab="convert">格式转换</button>
+            <div class="pds-tabs" role="tablist" aria-label="常用图像工具切换">
+              <button type="button" role="tab" aria-selected="true" class="pds-tab on" data-pds-tab="upscale">
+                <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+                  <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>
+                  <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+                </svg>
+                <span>高清放大</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" class="pds-tab" data-pds-tab="moire">
+                <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9"/>
+                  <path d="M3.6 9h16.8M3.6 15h16.8M9 3.6v16.8M15 3.6v16.8"/>
+                </svg>
+                <span>清除摩尔纹</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" class="pds-tab" data-pds-tab="convert">
+                <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+                  <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                  <polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+                </svg>
+                <span>格式转换</span>
+              </button>
             </div>
-            <button type="button" class="pds-close" id="pdsCloseBtn">收起工作台 ✕</button>
+            <span class="pds-note">纯本地处理 · 零上传 · 支持拖入或 Ctrl/⌘+V 粘贴图片</span>
           </div>
 
           <div class="pds-body">
