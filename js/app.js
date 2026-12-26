@@ -75,6 +75,64 @@ function getDomain(url) {
   }
 }
 
+function getSiteBrandColor(site) {
+  const FIXED_COLORS = {
+    squoosh: "#F0437E",
+    photopea: "#18A497",
+    bigjpg: "#2F6DF6",
+    tinypng: "#56B452",
+    removebg: "#44546A",
+    qingtools: "#2B74F5",
+    convertio: "#DF3A33",
+    vectorpea: "#1E88E5",
+    unsplash: "#14161A",
+    pexels: "#05A081",
+    pixabay: "#2EC66D",
+    splitshire: "#2E6CF6",
+    kaboompics: "#C9527A",
+    foodiesfeed: "#E06B26",
+    hippopx: "#3B82F6",
+    jimeng: "#1C1E26",
+    liblib: "#5458F7",
+    upscayl: "#6448F5",
+    krea: "#1A1D24",
+    recraft: "#181B22",
+    clipdrop: "#2563EB",
+    huaban: "#E63946",
+    behance: "#1769FF",
+    dribbble: "#EA4C89",
+    pinterest: "#E60023",
+    godly: "#181A20",
+    mobbin: "#14161A",
+    zcool: "#F5A623",
+    coolors: "#2563EB",
+    zhongguose: "#C0392B",
+    nipponcolors: "#335C67",
+    adobecolor: "#1473E6",
+    webgradients: "#6C63FF",
+    realtimecolors: "#2B59C3",
+    iconfont: "#FF6A00",
+    lucide: "#F56565",
+    remixicon: "#2563EB",
+    maoken: "#D9483B",
+    zishe: "#2F54EB",
+    googlefonts: "#4285F4",
+    phosphor: "#1F2937",
+    figma: "#0ACF83",
+    "apple-hig": "#1D1D1F",
+    "ant-design": "#1677FF",
+    tdesign: "#0052D9",
+    "component-gallery": "#4F46E5",
+    mockupworld: "#0EA5E9",
+    lsgraphics: "#181A1F"
+  };
+  if (FIXED_COLORS[site.id]) return FIXED_COLORS[site.id];
+  const palette = ["#3B6EF6", "#05A081", "#2EC66D", "#E06B26", "#6448F5", "#EA4C89", "#0EA5E9"];
+  let hash = 0;
+  for (const ch of site.name || "P") hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return palette[hash % palette.length];
+}
+
 function getStudioSpecimenMark(site) {
   const FIXED_MARKS = {
     squoosh: "SQ",
@@ -249,6 +307,10 @@ function switchTool(toolId) {
     if (active) $("panel-workbench").setAttribute("aria-labelledby", btn.id);
   });
 
+  document.querySelectorAll("[data-jump-tool]").forEach((btn) => {
+    btn.classList.toggle("is-tool-active", btn.dataset.jumpTool === toolId);
+  });
+
   $("controls-upscale").hidden = toolId !== "upscale";
   $("controls-moire").hidden = toolId !== "moire";
   $("controls-convert").hidden = toolId !== "convert";
@@ -262,8 +324,8 @@ function switchTool(toolId) {
       ? "拖入图片高清放大，或点击选择本地文件"
       : "拖入屏摄或扫描图，一键消除彩色摩尔纹";
     $("plateCodeLabel").textContent = toolId === "upscale"
-      ? "SPECIMEN STAGE · YCbCr UPSCALER"
-      : "SPECIMEN STAGE · MOIRE NOTCH FILTER";
+      ? "LOCAL YCbCr UPSCALER"
+      : "LOCAL MOIRE NOTCH FILTER";
     if (state.sourceCanvas) {
       scheduleSingleProcess();
     }
@@ -814,38 +876,39 @@ function createSiteCardElement(site) {
 
   const domain = getDomain(site.url);
   const specimenMark = getStudioSpecimenMark(site);
+  const brandColor = getSiteBrandColor(site);
   const isFav = state.favorites.has(site.id);
 
   article.innerHTML = `
-    <div class="site-entry-top">
-      <div class="site-favicon-box" data-cat="${site.category}">
-        <span class="favicon-mark">${specimenMark}</span>
-      </div>
-      <a class="site-main-link" href="${site.url}" target="_blank" rel="noopener noreferrer">
-        <div class="site-name-row">
-          <span class="site-name"></span>
+    <div>
+      <div class="site-entry-top">
+        <div class="site-favicon-box" style="background-color:${brandColor}">
+          <span class="favicon-mark">${specimenMark}</span>
         </div>
-        <p class="site-desc"></p>
-      </a>
-      <div class="site-actions-top">
-        ${site.isCustom ? `
-          <button type="button" class="delete-custom-btn" title="删除自定义站点" aria-label="删除自定义站点">
+        <a class="site-main-link" href="${site.url}" target="_blank" rel="noopener noreferrer">
+          <span class="site-name"></span>
+          <div class="site-tags"></div>
+        </a>
+        <div class="site-actions-top">
+          ${site.isCustom ? `
+            <button type="button" class="delete-custom-btn" title="删除自定义站点" aria-label="删除自定义站点">
+              <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              </svg>
+            </button>
+          ` : ""}
+          <button type="button" class="star-btn${isFav ? " is-fav" : ""}" title="${isFav ? "取消收藏" : "收藏站点"}" aria-label="${isFav ? "取消收藏" : "收藏站点"}">
             <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
             </svg>
           </button>
-        ` : ""}
-        <button type="button" class="star-btn${isFav ? " is-fav" : ""}" title="${isFav ? "取消收藏" : "收藏站点"}" aria-label="${isFav ? "取消收藏" : "收藏站点"}">
-          <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-          </svg>
-        </button>
+        </div>
       </div>
+      <p class="site-desc"></p>
     </div>
     <div class="site-entry-foot">
       <span class="site-domain"></span>
-      <div class="site-tags"></div>
     </div>
   `;
 
@@ -902,7 +965,7 @@ function renderDirectory() {
   const allSites = getAllSites();
   const filtered = allSites.filter(matchesSiteFilter);
 
-  $("directoryTotalCount").textContent = `${filtered.length} / ${allSites.length} 个站点`;
+  $("directoryTotalCount").textContent = `${filtered.length}`;
   $("favCountBadge").textContent = String(state.favorites.size);
   $("filterFavOnly").classList.toggle("is-active", state.favOnly);
   $("filterFavOnly").setAttribute("aria-pressed", String(state.favOnly));
@@ -929,7 +992,8 @@ function renderDirectory() {
     header.className = "cat-group-header";
     header.innerHTML = `
       <h3 class="cat-group-title">${cat.name}</h3>
-      <span class="cat-group-meta">${items.length} 项</span>
+      <span class="cat-group-line" aria-hidden="true"></span>
+      <span class="cat-group-meta">${String(items.length).padStart(2, "0")}</span>
     `;
 
     const grid = document.createElement("div");
@@ -954,6 +1018,28 @@ function initEvents() {
     try {
       localStorage.setItem(STORAGE_KEYS.theme, next);
     } catch {}
+  });
+
+  // Sidebar mobile drawer & tool jump links
+  const sidebarEl = $("sidebar");
+  const backdropEl = $("sidebarBackdrop");
+  const closeSidebar = () => {
+    sidebarEl.classList.remove("is-open");
+    backdropEl.hidden = true;
+  };
+  $("openSidebarBtn").addEventListener("click", () => {
+    sidebarEl.classList.add("is-open");
+    backdropEl.hidden = false;
+  });
+  $("closeSidebarBtn").addEventListener("click", closeSidebar);
+  backdropEl.addEventListener("click", closeSidebar);
+
+  document.querySelectorAll("[data-jump-tool]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      switchTool(btn.dataset.jumpTool);
+      closeSidebar();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
   });
 
   // Top 3 Tool Tabs (with ArrowLeft / ArrowRight roving keyboard focus)
@@ -1206,9 +1292,11 @@ function initEvents() {
 
   // Add Custom Site Dialog
   const addDialog = $("addSiteDialog");
-  const openAdd = () => addDialog.showModal();
+  const openAdd = () => {
+    closeSidebar();
+    addDialog.showModal();
+  };
   $("openAddSiteBtn").addEventListener("click", openAdd);
-  $("bottomAddSiteBtn").addEventListener("click", openAdd);
   $("emptyAddSiteBtn").addEventListener("click", openAdd);
   $("closeAddDialogBtn").addEventListener("click", () => addDialog.close());
   $("cancelAddDialogBtn").addEventListener("click", () => addDialog.close());
