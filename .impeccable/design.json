@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T13:30:00+08:00",
+  "title": "Design System: PixelDesk · 像素工坊",
+  "extensions": {
+    "colorMeta": {
+      "vermilion-seal": {
+        "role": "primary",
+        "displayName": "Vermilion Seal",
+        "canonical": "#D84324",
+        "tonalRamp": ["#3B1108", "#611B0D", "#8F2712", "#BF371B", "#D84324", "#E86F56", "#F5B3A5", "#FCECE8"]
+      },
+      "jade-verified": {
+        "role": "secondary",
+        "displayName": "Jade Verified",
+        "canonical": "#176E50",
+        "tonalRamp": ["#09291E", "#104734", "#176E50", "#22966E", "#38B889", "#74D4B0", "#B5EAD5", "#E5F4EE"]
+      },
+      "stone-paper": {
+        "role": "neutral",
+        "displayName": "Stone Paper",
+        "canonical": "#F3F3EE",
+        "tonalRamp": ["#16181B", "#2A2E35", "#494E57", "#6E737D", "#9FA3AA", "#DCDCD3", "#EAEAE3", "#F3F3EE"]
+      },
+      "sumi-shell": {
+        "role": "neutral",
+        "displayName": "Sumi Shell",
+        "canonical": "#16181B",
+        "tonalRamp": ["#0D0E11", "#16181B", "#22252A", "#2F333B", "#494E57", "#7A808A", "#B0B6C0", "#F4F4F0"]
+      }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Section anchors such as 设计资源导航." },
+      "title": { "displayName": "Title", "purpose": "Workbench title and directory category headers." },
+      "body": { "displayName": "Body", "purpose": "Primary UI copy, form controls, and buttons." },
+      "label": { "displayName": "Label", "purpose": "Parameter labels, preset chips, and metadata tags." },
+      "mono": { "displayName": "Mono", "purpose": "Tabular pixel dimensions, byte deltas, domains, and shortcuts." }
+    },
+    "shadows": [
+      {
+        "name": "shadow-float",
+        "value": "0 16px 38px -10px rgba(18, 20, 24, 0.24)",
+        "purpose": "Modal dialogs, 2.5x optical loupe, floating back-to-top button, and toasts."
+      },
+      {
+        "name": "shadow-knob",
+        "value": "0 3px 10px rgba(15, 17, 20, 0.28)",
+        "purpose": "Circular drag knob on the split-curtain comparison divider."
+      }
+    ],
+    "motion": [
+      {
+        "name": "studio-fast",
+        "value": "160ms ease",
+        "purpose": "Crisp control hover, tab selection, and border feedback."
+      },
+      {
+        "name": "curtain-calibrate",
+        "value": "420ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Exponential ease-out optical split-curtain calibration sweep when loading a specimen."
+      }
+    ],
+    "breakpoints": [
+      { "name": "tablet", "value": "960px" },
+      { "name": "mobile", "value": "680px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Studio Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast vermilion CTA for image selection and processed file export.",
+      "html": "<button class=\"ds-btn-primary\">下载放大后图片</button>",
+      "css": ".ds-btn-primary { height: 36px; padding: 0 16px; border-radius: 6px; border: 1px solid transparent; background: #D84324; color: #FFFFFF; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 160ms ease; } .ds-btn-primary:hover { background: #BF371B; } .ds-btn-primary:focus-visible { outline: 2px solid #D84324; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Studio Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral bordered action for sample loading and secondary dialog actions.",
+      "html": "<button class=\"ds-btn-secondary\">载入示例图实测</button>",
+      "css": ".ds-btn-secondary { height: 36px; padding: 0 16px; border-radius: 6px; border: 1px solid #C2C3B8; background: #FFFFFF; color: #15171A; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 160ms ease; } .ds-btn-secondary:hover { background: #EAEAE3; } .ds-btn-secondary:focus-visible { outline: 2px solid #D84324; outline-offset: 2px; }"
+    },
+    {
+      "name": "Workbench Tool Tab",
+      "kind": "nav",
+      "refersTo": "tool-tab",
+      "description": "Folder-detent top tool switcher connecting the sumi shell header to the active canvas stage.",
+      "html": "<button class=\"ds-tool-tab\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#D84324\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polyline points=\"15 3 21 3 21 9\"/><polyline points=\"9 21 3 21 3 15\"/><line x1=\"21\" y1=\"3\" x2=\"14\" y2=\"10\"/><line x1=\"3\" y1=\"21\" x2=\"10\" y2=\"14\"/></svg><span>高清放大</span></button>",
+      "css": ".ds-tool-tab { display: inline-flex; align-items: center; gap: 10px; padding: 11px 16px; background: #FFFFFF; color: #15171A; border: 1px solid #DCDCD3; border-bottom: none; border-radius: 10px 10px 0 0; font-size: 15px; font-weight: 700; cursor: pointer; } .ds-tool-tab:focus-visible { outline: 2px solid #D84324; outline-offset: -2px; }"
+    },
+    {
+      "name": "Global Search Input",
+      "kind": "input",
+      "refersTo": "input-search",
+      "description": "Dark-shell command search bar with keyboard shortcut hint.",
+      "html": "<div class=\"ds-search\"><input type=\"search\" placeholder=\"搜索设计工具、无版权图库...\" /><kbd>⌘K</kbd></div>",
+      "css": ".ds-search { position: relative; display: inline-flex; align-items: center; width: 320px; } .ds-search input { width: 100%; height: 36px; padding: 0 48px 0 12px; border-radius: 6px; border: 1px solid #2F333B; background: #22252A; color: #F4F4F0; font-size: 13px; } .ds-search input:focus { outline: none; border-color: #D84324; } .ds-search kbd { position: absolute; right: 8px; padding: 2px 6px; font-family: monospace; font-size: 11px; color: #B0B6C0; background: #16181B; border: 1px solid #2F333B; border-radius: 4px; }"
+    },
+    {
+      "name": "Preset Chip",
+      "kind": "chip",
+      "refersTo": "chip-preset-active",
+      "description": "Compact image-mode preset selector inside the tool inspector.",
+      "html": "<button class=\"ds-chip-active\">照片与电商</button>",
+      "css": ".ds-chip-active { padding: 7px 10px; border-radius: 6px; border: 1px solid #D84324; background: #FCECE8; color: #A62B12; font-size: 12px; font-weight: 600; cursor: pointer; } .ds-chip-active:focus-visible { outline: 2px solid #D84324; outline-offset: 2px; }"
+    },
+    {
+      "name": "Directory Ledger Entry",
+      "kind": "card",
+      "refersTo": "site-entry",
+      "description": "Shared-border resource cell with progressive monogram badge, description, domain, and tags.",
+      "html": "<article class=\"ds-entry\"><div class=\"ds-top\"><div class=\"ds-badge\">U</div><div><div class=\"ds-name\">Unsplash</div><p class=\"ds-desc\">全球审美标杆级高分辨率摄影社区。</p></div></div><div class=\"ds-foot\"><span class=\"ds-domain\">unsplash.com</span><span class=\"ds-tag\">免费</span></div></article>",
+      "css": ".ds-entry { width: 290px; padding: 16px; background: #FFFFFF; border: 1px solid #DCDCD3; border-radius: 10px; display: flex; flex-direction: column; gap: 10px; transition: background-color 150ms ease; } .ds-entry:hover { background: #EAEAE3; } .ds-top { display: flex; gap: 12px; } .ds-badge { width: 36px; height: 36px; border-radius: 8px; background: #EAEAE3; border: 1px solid #DCDCD3; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #15171A; flex-shrink: 0; } .ds-name { font-size: 15px; font-weight: 700; color: #15171A; } .ds-desc { margin: 3px 0 0; font-size: 12px; color: #494E57; } .ds-foot { display: flex; justify-content: space-between; align-items: center; } .ds-domain { font-family: monospace; font-size: 12px; color: #5C626D; } .ds-tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: #EAEAE3; color: #494E57; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Studio Specimen & Optical Inspection Desk",
+    "overview": "PixelDesk serves working designers in active production flow. Rather than dressing a utility site in marketing gradients or soft pastel card decks, the visual language draws from East Asian graphic design technical inserts and prepress viewing desks: a deep sumi-graphite shell (#16181B) frames an unbleached stone-paper field (#F3F3EE) and crisp coated-white work surfaces (#FFFFFF).\n\nEvery visual decision prioritizes immediate scanability and accurate pixel inspection. Chrome recedes so uploaded photography, UI screenshots, and halftone scans sit against neutral daylight-balanced grounds without color cast interference.",
+    "keyCharacteristics": [
+      "High-contrast sumi-graphite command header paired with warm-neutral stone paper grounds.",
+      "Zero-ornament 1px shared-border ledger grids in place of floating drop-shadow cards.",
+      "Studio vermilion reserved strictly for primary actions, active tool indicators, and the optical split-curtain inspection handle.",
+      "Tabular monospace numerals strictly scoped to pixel dimensions, file-size deltas, and keyboard shortcuts."
+    ],
+    "rules": [
+      {
+        "name": "The Neutral Stage Rule",
+        "body": "Never tint the canvas stage behind an image being inspected; keep image framing surfaces achromatic so color and moiré judgments stay accurate.",
+        "section": "colors"
+      },
+      {
+        "name": "The Single Seal Rule",
+        "body": "Vermilion marks what is active or actionable—never background regions, decorative gradients, or inactive badges.",
+        "section": "colors"
+      },
+      {
+        "name": "The Measurement-Only Mono Rule",
+        "body": "Use monospace with font-variant-numeric: tabular-nums only for dimensions, byte counts, format extensions, Domains, and keyboard shortcuts—never as a decorative heading voice.",
+        "section": "typography"
+      },
+      {
+        "name": "The One-Elevation-Signal Rule",
+        "body": "Declare depth once per element—either a 1px structural border or a floating shadow, never a soft shadow layered under a bordered card.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use authored 1.8px-stroke inline SVG icons at consistent 17px / 14px optical sizes across all controls.",
+      "Do keep all three core image tools (高清放大, 清除摩尔纹, 格式转换) reachable in a single click inside the first viewport.",
+      "Do use deterministic local two-character studio specimen marks inside .site-favicon-box with subtle category tinting so all 48 entries render identically in 0ms without external third-party favicon requests."
+    ],
+    "donts": [
+      "Don't place uppercase eyebrow/kicker labels or decorative 01 / 02 numbers above section headings.",
+      "Don't use emoji or Unicode symbols in place of drawn SVG icons.",
+      "Don't add box-shadow to directory cells or inspector cards that already carry a 1px border.",
+      "Don't apply one-sided accent bars (border-left: 3px solid) on rounded containers."
+    ]
+  }
+}
