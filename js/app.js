@@ -1,4 +1,18 @@
 import {
+  DATA,
+  SEC_ICON,
+  GLOSS_ICO,
+  GLOSSARY,
+  host,
+  SYN,
+  favChain,
+  tileStyle,
+  whiteMark,
+  initial,
+  CN_HOSTS,
+  BRIEF
+} from "./nav-data.js";
+import {
   processUpscaleCanvas,
   processMoireCanvas,
   encodeICO,
@@ -6,59 +20,1441 @@ import {
   encodeStoredZip,
   createDemoSpecimenCanvas
 } from "./image-engine.js";
-import { DIRECTORY_CATEGORIES, CURATED_SITES, AI_GLOSSARY } from "./nav-data.js";
+
+const $ = (s) => document.querySelector(s);
 
 /* ==========================================================================
-   Persistence & Global State
+   1. Storage Keys & State (compatible with original 设计导航 keys)
    ========================================================================== */
-const STORAGE_KEYS = {
-  theme: "pixeldesk_theme",
-  favorites: "pixeldesk_favorites_v1",
-  customSites: "pixeldesk_custom_sites_v1"
-};
+const LS_PIN = "dnav.pins.v1";
+const LS_THEME = "dnav.theme.v1";
+const LS_CUSTOM = "dnav.custom.v1";
+const LS_RECENT = "dnav.recent.v1";
+const LS_DENSITY = "dnav.density.v1";
+const LS_BRIEF = "dnav.brief.v1";
 
+let viewMode = null;
+let query = "";
+let activeCat = "all";
+let navReady = false;
+let navSel = "all";
+let navBeforeSearch = null;
+let pinStripDirty = true;
+let curTag = "全部";
+let density = "comfort";
+
+let pins = new Set();
+try { pins = new Set(JSON.parse(localStorage.getItem(LS_PIN) || "[]")); } catch {}
+try { density = localStorage.getItem(LS_DENSITY) === "compact" ? "compact" : "comfort"; } catch {}
+
+/* Inject custom user-saved sites before computing totals */
+try {
+  (JSON.parse(localStorage.getItem(LS_CUSTOM) || "[]") || []).forEach((c) => {
+    const sec = DATA.find((s) => s.id === c.cat);
+    if (!sec || !c.url) return;
+    let g = sec.groups.find((x) => x.name === "自定义收录");
+    if (!g) {
+      g = { name: "自定义收录", items: [] };
+      sec.groups.push(g);
+    }
+    if (!g.items.some((it) => it[1] === c.url)) {
+      g.items.push([String(c.name || "未命名"), String(c.url), String(c.desc || "")]);
+    }
+  });
+} catch {}
+
+const TOTAL_ITEMS = DATA.reduce((n, s) => n + s.groups.reduce((m, g) => m + g.items.length, 0), 0);
+
+/* ==========================================================================
+   2. Toast & Clipboard Helpers
+   ========================================================================== */
+let toastTimer = null;
+function toast(msg) {
+  const t = $("#toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+function fallbackCopy(text, cb) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.cssText = "position:fixed;top:-999px";
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand("copy");
+    cb();
+  } catch {
+    toast("复制失败，请手动选择");
+  }
+  ta.remove();
+}
+
+/* ==========================================================================
+   3. Original AI Glossary Builder + Flat Search Index
+   ========================================================================== */
+const FLAT_GLOSSARY = [];
+(function buildGlossary() {
+  const box = $("#glosGroups");
+  if (!box) return;
+  box.textContent = "";
+  let total = 0;
+  GLOSSARY.forEach((g) => {
+    const wrap = document.createElement("div");
+    wrap.className = "glos-group";
+    const head = document.createElement("div");
+    head.className = "glos-ghead";
+    head.innerHTML = `<h3>${g.name}</h3><span class="ggen">${g.en}</span><span class="gline"></span><span class="gnum">${String(g.items.length).padStart(2, "0")}</span>`;
+    const grid = document.createElement("div");
+    grid.className = "glos-grid";
+    g.items.forEach(([t, e, core, more, tag]) => {
+      total++;
+      const termId = `glos-term-${total}`;
+      FLAT_GLOSSARY.push({ id: termId, term: t, en: e, core, more, tag, group: g.name });
+      grid.appendChild(buildTermCard({ id: termId, term: t, en: e, core, more, tag }));
+    });
+    wrap.appendChild(head);
+    wrap.appendChild(grid);
+    box.appendChild(wrap);
+  });
+  const c = $("#glosCount");
+  if (c) c.textContent = `${total} 个`;
+})();
+
+function buildTermCard(item) {
+  const el = document.createElement("article");
+  el.className = "term";
+  if (item.id) el.id = item.id;
+  el.innerHTML = `<div class="term-h"><span class="term-name"></span><span class="term-en"></span><span class="term-tag"></span></div><p class="term-def"><b></b><span></span></p>`;
+  el.querySelector(".term-name").textContent = item.term;
+  el.querySelector(".term-en").textContent = item.en;
+  el.querySelector(".term-tag").textContent = item.tag;
+  el.querySelector(".term-def b").textContent = item.core;
+  el.querySelector(".term-def span").textContent = item.more ? ` ${item.more}` : "";
+  return el;
+}
+
+/* ==========================================================================
+   4. Card & Icon System (Original ICONS + Multi-CDN Fallback)
+   ========================================================================== */
+function deriveTags(url, desc, cat) {
+  const tags = [];
+  if (cat === "ai" || /\bAI\b|人工智能/i.test(desc || "")) tags.push("AI");
+  if (CN_HOSTS.has(host(url))) tags.push("国内直连");
+  if (/免费|Free/i.test(desc || "")) tags.push("免费");
+  return tags.slice(0, 2);
+}
+
+function buildCard(name, url, desc, searchExtra, tint, num, cat, tag) {
+  const tg = deriveTags(url, desc, cat);
+  const dom = host(url);
+  const t = tileStyle(dom, name, tint);
+  const card = document.createElement("article");
+  card.className = "card" + (pins.has(url) ? " pinned" : "");
+  card.dataset.url = url;
+  card._tags = tg;
+  if (searchExtra !== undefined) {
+    card.dataset.search = `${name} ${desc} ${dom} ${searchExtra}`.toLowerCase();
+  }
+  card.innerHTML = `
+    <a class="card-link" href="${url}" target="_blank" rel="noopener noreferrer">
+      <span class="crow">
+        <span class="cico${t.cls || ""}" style="--tb:${t.tb}" aria-hidden="true">
+          <span class="glyph">${initial(url)}</span>
+          <img class="fav${t.full ? " full" : ""}"${t.src.startsWith("data:") ? "" : ' loading="lazy"'} alt="" src="${t.src}">
+        </span>
+        <span class="cinfo">
+          <span class="nm"></span>
+          ${tag ? `<span class="ctag"></span>` : ""}
+          ${tg.length ? `<span class="ctags">${tg.map((x) => `<i>${x}</i>`).join("")}</span>` : ""}
+        </span>
+      </span>
+      <span class="ds"></span>
+      <span class="cfoot">
+        <span class="cdom"></span>
+        <svg class="copen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+      </span>
+    </a>
+    <span class="acts">
+      <button class="act copy" type="button" title="复制链接" aria-label="复制链接">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
+      </button>
+      <button class="act pin" type="button" title="收藏" aria-label="收藏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.6 5.6 6.1.8-4.5 4.3 1.1 6-5.3-3-5.3 3 1.1-6L3.3 9.4l6.1-.8z"/></svg>
+      </button>
+    </span>`;
+
+  card.querySelector(".nm").textContent = name;
+  if (tag) card.querySelector(".ctag").textContent = tag;
+  card.querySelector(".ds").textContent = desc || "";
+  card.querySelector(".cdom").textContent = dom;
+
+  const fav = card.querySelector("img.fav");
+  const fallbacks = favChain(url);
+  let fbIndex = 0;
+
+  fav.addEventListener("load", () => {
+    fav.classList.add("ready");
+  });
+  fav.addEventListener("error", () => {
+    if (fbIndex < fallbacks.length) {
+      fav.src = fallbacks[fbIndex++];
+      return;
+    }
+    if (fav.dataset.fb) return;
+    fav.dataset.fb = "1";
+    fav.src = whiteMark(name, t.tb);
+    fav.classList.add("ready");
+  });
+  return card;
+}
+
+/* ==========================================================================
+   5. Build Category Panes, Tag Filter Bar, and Sidebar Navigation
+   ========================================================================== */
+const content = $("#content");
+const ALL = [];
+
+const catsSec = document.createElement("section");
+catsSec.className = "cats";
+catsSec.id = "cats";
+catsSec.innerHTML = `
+  <div class="catchips" id="catChips"></div>
+  <div class="catpanel" id="catPanel">
+    <div class="cp-head">
+      <h2 class="cp-title" id="cpTitle"></h2>
+      <span class="cp-en" id="cpEn"></span>
+      <span class="cp-desc" id="cpDesc"></span>
+      <span class="cp-meta" id="cpMeta"></span>
+    </div>
+    <div class="cp-body" id="cpBody"></div>
+  </div>`;
+content.appendChild(catsSec);
+
+const cpBody = $("#cpBody");
+const CATS = new Map();
+
+DATA.forEach((sec) => {
+  const count = sec.groups.reduce((a, g) => a + g.items.length, 0);
+  const pane = document.createElement("div");
+  pane.className = "cpane";
+  pane.dataset.cat = sec.id;
+
+  const phead = document.createElement("div");
+  phead.className = "pane-head";
+  phead.innerHTML = `<h2>${sec.title}</h2><span class="pen">${sec.en}</span><span class="pnum">${String(count).padStart(2, "0")}</span>`;
+  pane.appendChild(phead);
+
+  let rn = 0;
+  sec.groups.forEach((g) => {
+    const wrap = document.createElement("div");
+    wrap.className = "group";
+    wrap.innerHTML = `<div class="group-head"><h3>${g.name}</h3><span class="gline"></span><span class="gnum">${String(g.items.length).padStart(2, "0")}</span></div>`;
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    g.items.forEach(([name, url, desc]) => {
+      const extra = `${sec.title} ${g.name}`;
+      ALL.push({ name, url, desc, extra, tint: sec.color, cat: sec.id, tag: g.name });
+      grid.appendChild(buildCard(name, url, desc, extra, sec.color, String(++rn).padStart(2, "0"), sec.id, g.name));
+    });
+    wrap.appendChild(grid);
+    pane.appendChild(wrap);
+  });
+  cpBody.appendChild(pane);
+
+  CATS.set(sec.id, {
+    pane,
+    title: sec.title,
+    en: sec.en,
+    desc: sec.desc,
+    meta: `${String(count).padStart(2, "0")} ENTRIES`
+  });
+});
+
+function setCat(id) {
+  const hit = CATS.get(id);
+  if (!hit) return;
+  activeCat = id;
+  CATS.forEach((v, k) => {
+    v.pane.classList.toggle("on", k === id);
+  });
+  applyTagFilter();
+  if (navReady && !viewMode && !query) setNav(id);
+}
+
+function showAllCats() {
+  activeCat = "all";
+  CATS.forEach((v) => v.pane.classList.add("on"));
+  applyTagFilter();
+}
+
+const TAGS = ["全部", "AI", "国内直连", "免费"];
+function visibleCardCount() {
+  return [...document.querySelectorAll("#cpBody .cpane.on .card")].filter((c) => c.style.display !== "none").length;
+}
+function updateVisCount() {
+  const el = $("#visCount");
+  if (el) el.textContent = `共 ${visibleCardCount()} 个精选入口`;
+}
+function applyTagFilter() {
+  document.querySelectorAll("#cpBody .card").forEach((c) => {
+    const tags = c._tags || [];
+    c.style.display = curTag === "全部" || tags.includes(curTag) ? "" : "none";
+  });
+  document.querySelectorAll("#cpBody .group").forEach((w) => {
+    const any = [...w.querySelectorAll(".card")].some((c) => c.style.display !== "none");
+    w.style.display = any ? "" : "none";
+  });
+  document.querySelectorAll("#cpBody .cpane").forEach((p) => {
+    if (!p.classList.contains("on")) {
+      p.style.display = "none";
+      return;
+    }
+    const any = [...p.querySelectorAll(".card")].some((c) => c.style.display !== "none");
+    p.style.display = any ? "" : "none";
+  });
+  updateVisCount();
+}
+
+(function buildTagBar() {
+  const bar = $("#catChips");
+  if (!bar) return;
+  bar.textContent = "";
+  TAGS.forEach((tg) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "catchip" + (curTag === tg ? " on" : "");
+    b.textContent = tg;
+    b.addEventListener("click", () => {
+      curTag = tg;
+      buildTagBar();
+      applyTagFilter();
+    });
+    bar.appendChild(b);
+  });
+  const right = document.createElement("span");
+  right.className = "tagbar-right";
+  right.innerHTML = `<span class="vcount" id="visCount"></span>
+    <span class="densetoggle"><button type="button" id="denC">舒适卡片</button><button type="button" id="denK">紧凑索引</button></span>`;
+  bar.appendChild(right);
+  const dc = right.querySelector("#denC");
+  const dk = right.querySelector("#denK");
+  const paint = () => {
+    dc.classList.toggle("on", density === "comfort");
+    dk.classList.toggle("on", density === "compact");
+    document.body.classList.toggle("compact", density === "compact");
+  };
+  dc.addEventListener("click", () => {
+    density = "comfort";
+    try { localStorage.setItem(LS_DENSITY, "comfort"); } catch {}
+    paint();
+  });
+  dk.addEventListener("click", () => {
+    density = "compact";
+    try { localStorage.setItem(LS_DENSITY, "compact"); } catch {}
+    paint();
+  });
+  paint();
+})();
+
+/* ==========================================================================
+   6. Masthead Date & Right-Side Daily Brief Drawer (AI HOT)
+   ========================================================================== */
+function bjToday() {
+  const u = new Date(Date.now() + 480 * 60000);
+  return `${u.getUTCFullYear()}-${String(u.getUTCMonth() + 1).padStart(2, "0")}-${String(u.getUTCDate()).padStart(2, "0")}`;
+}
+const TODAY_KEY = bjToday();
+
+function relTime(t) {
+  const d = new Date(t);
+  if (isNaN(d)) return "";
+  const u = new Date(d.getTime() + 480 * 60000);
+  const day = `${u.getUTCFullYear()}-${String(u.getUTCMonth() + 1).padStart(2, "0")}-${String(u.getUTCDate()).padStart(2, "0")}`;
+  const diff = Math.round((new Date(`${TODAY_KEY}T12:00:00Z`) - new Date(`${day}T12:00:00Z`)) / 86400000);
+  const hm = `${String(u.getUTCHours()).padStart(2, "0")}:${String(u.getUTCMinutes()).padStart(2, "0")}`;
+  if (diff === 0) return `今天 ${hm}`;
+  if (diff === 1) return `昨天 ${hm}`;
+  return `${day.slice(5).replace("-", ".")} ${hm}`;
+}
+
+(function initHeaderMeta() {
+  const now = new Date();
+  const WD_CN = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+  const bpDate = $("#bpDate");
+  if (bpDate) bpDate.textContent = `${now.getMonth() + 1}/${now.getDate()} ${WD_CN[now.getDay()]}`;
+  const lc = $("#ledeCount");
+  if (lc) lc.textContent = String(TOTAL_ITEMS);
+})();
+
+function saveBriefCache() {
+  try {
+    localStorage.setItem(LS_BRIEF, JSON.stringify({ date: TODAY_KEY, domestic: BRIEF.domestic, ai: BRIEF.ai }));
+  } catch {}
+}
+(function loadBriefCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(LS_BRIEF) || "null");
+    if (c && c.date === TODAY_KEY && Array.isArray(c.ai) && c.ai.length) {
+      BRIEF.ai = c.ai;
+    }
+  } catch {}
+})();
+
+async function fetchAI() {
+  const r = await fetch("https://aihot.virxact.com/api/v1/items?mode=selected&window=24h&limit=20", {
+    cache: "no-cache",
+    headers: { Accept: "application/json" }
+  });
+  if (!r.ok) throw new Error(`ai http ${r.status}`);
+  const j = await r.json();
+  const items = (j.items || []).slice(0, 20).map((x) => ({
+    t: x.title,
+    s: (x.source && x.source.name) || "AI HOT",
+    m: relTime(x.publishedAt || x.discoveredAt || Date.now()),
+    u: (x.links && (x.links.aihot || x.links.original)) || "https://aihot.news/",
+    d: String(x.summary || "").replace(/\s+/g, " ").slice(0, 110),
+    a: (x.links && x.links.original) || ""
+  }));
+  if (!items.length) throw new Error("ai empty");
+  return items;
+}
+
+(function initBriefDrawer() {
+  const drawer = $("#briefDrawer");
+  const scrim = $("#bdScrim");
+  if (!drawer || !scrim) return;
+  const scroll = $("#bdScroll");
+  const cntEl = $("#bdCount");
+  const dateEl = $("#bdDate");
+  const refreshBtn = $("#bdRefresh");
+  let opened = false;
+  let lastFocus = null;
+
+  const esc = (s) =>
+    String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function render() {
+    const list = (BRIEF.ai || []).filter((x) => x && x.t);
+    if (cntEl) cntEl.textContent = `${list.length} 条`;
+    if (dateEl) dateEl.textContent = `${String(TODAY_KEY).replace(/-/g, ".")} 更新`;
+    if (!scroll) return;
+    if (!list.length) {
+      scroll.innerHTML = `<div class="bd-empty">暂无 AI 新闻，点击右上角刷新重试。</div>`;
+      return;
+    }
+    scroll.innerHTML = list
+      .map((x, i) => {
+        const addr = esc(x.a || x.u || "https://aihot.news/");
+        return `<a class="bd-item" href="${esc(x.u || addr)}" target="_blank" rel="noopener noreferrer">
+          <span class="bd-n">${String(i + 1).padStart(2, "0")}</span>
+          <span class="bd-t">${esc(x.t)}</span>
+          <span class="bd-src">${esc(x.s || "AI HOT")} · ${esc(x.m || "")}</span>
+          ${x.d ? `<span class="bd-d">${esc(x.d)}</span>` : ""}
+        </a>`;
+      })
+      .join("");
+    scroll.scrollTop = 0;
+  }
+
+  function open() {
+    if (opened) return;
+    opened = true;
+    lastFocus = document.activeElement;
+    render();
+    scrim.classList.add("open");
+    drawer.classList.add("open");
+    drawer.setAttribute("aria-hidden", "false");
+    document.body.classList.add("bd-open");
+    $("#bdClose")?.focus();
+    fetchAI()
+      .then((items) => {
+        if (items && items.length) {
+          BRIEF.ai = items;
+          saveBriefCache();
+          render();
+        }
+      })
+      .catch(() => {});
+  }
+
+  function close() {
+    if (!opened) return;
+    opened = false;
+    scrim.classList.remove("open");
+    drawer.classList.remove("open");
+    drawer.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("bd-open");
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  window.openBriefDrawer = open;
+  window.closeBriefDrawer = close;
+
+  $("#briefPill")?.addEventListener("click", open);
+  $("#bdClose")?.addEventListener("click", close);
+  scrim.addEventListener("click", close);
+
+  refreshBtn?.addEventListener("click", async () => {
+    if (refreshBtn.classList.contains("doing")) return;
+    refreshBtn.classList.add("doing");
+    try {
+      const items = await fetchAI();
+      if (items && items.length) {
+        BRIEF.ai = items;
+        saveBriefCache();
+        render();
+        toast("已更新当日 AI 新闻");
+      } else {
+        toast("暂无更新");
+      }
+    } catch {
+      toast("刷新失败，已显示缓存内容");
+    }
+    refreshBtn.classList.remove("doing");
+  });
+})();
+
+/* ==========================================================================
+   7. Sidebar Navigation Construction & Active Sync
+   ========================================================================== */
+const navlist = $("#navlist");
+const searchInput = $("#search");
+const clearBtn = $("#clearBtn");
+const searchBtn = $("#searchBtn");
+const wrapEl = document.querySelector(".searchwrap");
+const kbdEl = $("#searchKbd");
+if (kbdEl) kbdEl.textContent = /Mac|iPhone|iPad/i.test(navigator.platform || "") ? "⌘K" : "Ctrl K";
+
+function linkKey(l) {
+  return l.classList.contains("navall")
+    ? "all"
+    : l.classList.contains("navview")
+      ? l.dataset.view || ""
+      : (l.getAttribute("href") || "").replace(/^#/, "");
+}
+function navHas(key) {
+  return key !== null && [...document.querySelectorAll(".navlink")].some((l) => linkKey(l) === key);
+}
+function navSync(key) {
+  const links = [...document.querySelectorAll(".navlink")];
+  if (key === null) {
+    links.forEach((l) => l.classList.remove("on"));
+    return;
+  }
+  if (!links.some((l) => linkKey(l) === key)) return;
+  links.forEach((l) => l.classList.toggle("on", linkKey(l) === key));
+}
+function setNav(key) {
+  navSel = key === null || navHas(key) ? key : navSel;
+  navSync(navSel);
+}
+function syncSearchNav() {
+  if (query) {
+    if (navSel !== null) {
+      navBeforeSearch = navSel;
+      navSel = null;
+    }
+  } else if (navSel === null) {
+    navSel = navBeforeSearch || (navHas(activeCat) ? activeCat : "all");
+    if (!navHas(navSel)) navSel = "all";
+    navBeforeSearch = null;
+  }
+  navSync(navSel);
+}
+function exitSearch() {
+  if (!query && !searchInput.value) return false;
+  query = "";
+  searchInput.value = "";
+  wrapEl?.classList.remove("has-value");
+  clearBtn?.classList.remove("show");
+  return true;
+}
+
+/* 全部资源 */
+(function addAllNav() {
+  const ALLICO =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="4" width="7" height="7" rx="1.4"/><rect x="13.6" y="4" width="7" height="7" rx="1.4"/><rect x="3.4" y="13" width="7" height="7" rx="1.4"/><rect x="13.6" y="13" width="7" height="7" rx="1.4"/></svg>';
+  const a = document.createElement("a");
+  a.className = "navlink navall";
+  a.href = "#";
+  a.title = "全部资源";
+  a.innerHTML = `<span class="nico">${ALLICO}</span><span class="dot"></span><span class="ntxt">全部资源</span><span class="cnt">${TOTAL_ITEMS}</span>`;
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    exitSearch();
+    if (viewMode) setView(null);
+    else apply();
+    showAllCats();
+    setNav("all");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  navlist.appendChild(a);
+})();
+
+/* 5 大分类（设计灵感 / 素材资源 / 工具箱 / AI 实验室 / 字体字库） */
+DATA.forEach((sec) => {
+  const n = sec.groups.reduce((a, g) => a + g.items.length, 0);
+  const a = document.createElement("a");
+  a.className = "navlink";
+  a.href = `#${sec.id}`;
+  a.style.setProperty("--c", sec.color);
+  a.title = sec.title;
+  a.innerHTML = `<span class="nico">${SEC_ICON[sec.id] || ""}</span><span class="dot"></span><span class="ntxt">${sec.title}</span><span class="cnt">${n}</span>`;
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    exitSearch();
+    if (viewMode) setView(null);
+    else apply();
+    setCat(sec.id);
+    const t = $("#cats");
+    if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 78, behavior: "smooth" });
+  });
+  navlist.appendChild(a);
+});
+
+/* 我的收藏 / 最近使用 */
+const VIEW_ICONS = {
+  fav: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3l2.6 5.6 6.1.8-4.5 4.3 1.1 6-5.3-3-5.3 3 1.1-6L3.3 9.4l6.1-.8z'/></svg>",
+  recent: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='8.6'/><path d='M12 7.4V12l3.2 2'/></svg>"
+};
+[
+  ["fav", "我的收藏"],
+  ["recent", "最近使用"]
+].forEach(([vid, label]) => {
+  if (vid === "fav") {
+    const sep = document.createElement("div");
+    sep.className = "navsep";
+    navlist.appendChild(sep);
+  }
+  const a = document.createElement("a");
+  a.className = "navlink navview";
+  a.dataset.view = vid;
+  a.title = label;
+  a.innerHTML = `<span class="nico">${VIEW_ICONS[vid]}</span><span class="dot"></span><span class="ntxt">${label}</span><span class="cnt">0</span>`;
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    exitSearch();
+    setView(viewMode === vid ? null : vid);
+  });
+  navlist.appendChild(a);
+});
+
+/* AI 名词解释（侧栏底部「收录自定义站点」正上方） */
+(function addGlossaryNav() {
+  const a = document.createElement("a");
+  a.className = "navlink navglos";
+  a.href = "#glossary";
+  a.title = "AI 名词解释";
+  a.innerHTML = `<span class="nico">${GLOSS_ICO}</span><span class="dot"></span><span class="ntxt">AI 名词解释</span><span class="cnt" id="glosNavCnt">${FLAT_GLOSSARY.length}</span>`;
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    exitSearch();
+    if (viewMode) setView(null);
+    else apply();
+    setNav("glossary");
+    const g = $("#glossary");
+    if (g) window.scrollTo({ top: g.getBoundingClientRect().top + window.scrollY - 78, behavior: "smooth" });
+  });
+  const foot = document.querySelector(".side-foot");
+  const addsite = $("#addSiteBtn");
+  if (foot && addsite) foot.insertBefore(a, addsite);
+})();
+
+/* ==========================================================================
+   8. Search Engine (Tools + 145 Sites + 24 AI Glossary Terms + Clickable Search Button)
+   ========================================================================== */
+const TOP_TOOLS_META = [
+  {
+    id: "upscale",
+    name: "高清放大",
+    tag: "2× / 3× / 4× HD UPSCALE",
+    desc: "渐进式重采样与 YCbCr 边缘自适应锐化，支持分屏滑块与 2.5× 放大镜对比，附 Bigjpg / Topaz 直达。",
+    keywords: "高清放大 放大 无损放大 超分 锐化 清晰 画质增强 upscale hd 2x 4x"
+  },
+  {
+    id: "moire",
+    name: "清除摩尔纹",
+    tag: "CHROMA & LUMA DESPECKLE",
+    desc: "针对手机翻拍屏幕彩虹纹与印刷品扫描网点纹，消除干涉彩纹并保护文字与轮廓锐度。",
+    keywords: "清除摩尔纹 去摩尔纹 摩尔纹 屏摄 彩虹纹 网点 扫描 滤波 moire"
+  },
+  {
+    id: "convert",
+    name: "格式转换",
+    tag: "BATCH FORMAT & ICO / ZIP",
+    desc: "单张或多张批量本地转换 WebP、PNG、JPG、多尺寸 .ICO 图标与 BMP 位图，支持 ZIP 一键打包。",
+    keywords: "格式转换 图片转换 转换 批量 webp png jpg jpeg ico bmp zip 压缩 图标"
+  }
+];
+
+function renderPinStrip() {
+  const strip = $("#pinStrip");
+  if (!strip) return;
+  strip.innerHTML = "";
+  const mk = (name, url, desc) => {
+    const a = document.createElement("a");
+    a.className = "pinchip";
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.title = desc ? `${name} · ${desc}` : name;
+    a.textContent = name;
+    strip.appendChild(a);
+  };
+  DATA.forEach((sec) =>
+    sec.groups.forEach((g) =>
+      g.items.forEach(([name, url, desc]) => {
+        if (pins.has(url)) mk(name, url, desc);
+      })
+    )
+  );
+  if (!strip.children.length) {
+    const DEF = ["Pinterest", "小红书", "花瓣", "ChatGPT", "即梦 AI", "Behance", "Dribbble"];
+    ALL.forEach((it) => {
+      if (DEF.includes(it.name)) mk(it.name, it.url, it.desc);
+    });
+  }
+}
+
+let flatKey = null;
+function renderFlat() {
+  if (flatKey === query) return countSearchMatches();
+  flatKey = query;
+
+  const terms = query.split(/\s+/).filter(Boolean);
+
+  // 1) Match top 3 tools
+  const toolsGrid = $("#flatToolsGrid");
+  toolsGrid.textContent = "";
+  const hitTools = TOP_TOOLS_META.filter((t) => {
+    const hay = `${t.name} ${t.tag} ${t.desc} ${t.keywords}`.toLowerCase();
+    return terms.every((k) => hay.includes(k));
+  });
+  hitTools.forEach((t) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pdesk-card";
+    btn.dataset.tool = t.id;
+    btn.innerHTML = `
+      <div>
+        <div class="pdc-top">
+          <span class="pdc-titles">
+            <span class="pdc-name">${t.name}</span>
+            <span class="pdc-tag">${t.tag}</span>
+          </span>
+        </div>
+        <p class="pdc-desc">${t.desc}</p>
+      </div>
+      <div class="pdc-foot"><span>立即打开内置工作台 →</span><span class="pdc-hint">置顶工具</span></div>
+    `;
+    btn.addEventListener("click", () => {
+      resetSearch();
+      openStudioTool(t.id, true);
+    });
+    toolsGrid.appendChild(btn);
+  });
+  $("#flatToolsBox").hidden = hitTools.length === 0;
+  $("#flatToolsCnt").textContent = `${hitTools.length} 项`;
+
+  // 2) Match curated & custom websites
+  const sitesGrid = $("#flatGrid");
+  sitesGrid.textContent = "";
+  const siteFrag = document.createDocumentFragment();
+  let siteHits = 0;
+  ALL.forEach((it) => {
+    const dom = host(it.url);
+    const tg = deriveTags(it.url, it.desc, it.cat).join(" ");
+    const hay = `${it.name} ${it.desc} ${dom} ${it.extra} ${tg} ${SYN[dom] || ""}`.toLowerCase();
+    if (!terms.every((k) => hay.includes(k))) return;
+    siteHits++;
+    siteFrag.appendChild(buildCard(it.name, it.url, it.desc, it.extra, it.tint, String(siteHits).padStart(2, "0"), it.cat, it.tag));
+  });
+  sitesGrid.appendChild(siteFrag);
+  $("#flatSitesBox").hidden = siteHits === 0;
+  $("#flatSitesCnt").textContent = `${siteHits} 个`;
+
+  // 3) Match AI Glossary terms
+  const glosGrid = $("#flatGlosGrid");
+  glosGrid.textContent = "";
+  const glosFrag = document.createDocumentFragment();
+  let glosHits = 0;
+  FLAT_GLOSSARY.forEach((g) => {
+    const hay = `${g.term} ${g.en} ${g.core} ${g.more} ${g.tag} ${g.group} ai名词`.toLowerCase();
+    if (!terms.every((k) => hay.includes(k))) return;
+    glosHits++;
+    glosFrag.appendChild(buildTermCard({ ...g, id: "" }));
+  });
+  glosGrid.appendChild(glosFrag);
+  $("#flatGlosBox").hidden = glosHits === 0;
+  $("#flatGlosCnt").textContent = `${glosHits} 条`;
+
+  return hitTools.length + siteHits + glosHits;
+}
+
+function countSearchMatches() {
+  const t = $("#flatToolsBox").hidden ? 0 : $("#flatToolsGrid").children.length;
+  const s = $("#flatSitesBox").hidden ? 0 : $("#flatGrid").children.length;
+  const g = $("#flatGlosBox").hidden ? 0 : $("#flatGlosGrid").children.length;
+  return t + s + g;
+}
+
+function syncClearBtn() {
+  const on = searchInput.value.length > 0;
+  clearBtn.classList.toggle("show", on);
+  wrapEl?.classList.toggle("has-value", on);
+}
+
+function apply() {
+  document.querySelectorAll(".grid .card").forEach((c) => c.classList.toggle("pinned", pins.has(c.dataset.url)));
+
+  let shown = 0;
+  const searching = !!query;
+  const topSec = $("#topToolsSec");
+  const catsEl = $("#cats");
+
+  if (searching) {
+    document.querySelectorAll(".sec").forEach((sec) => {
+      sec.style.display = "none";
+    });
+    if (catsEl) catsEl.style.display = "none";
+    if (topSec) topSec.style.display = "none";
+    shown = renderFlat();
+  } else {
+    document.querySelectorAll(".sec").forEach((sec) => {
+      sec.style.display = "";
+    });
+    if (topSec) topSec.style.display = "";
+    if (viewMode) {
+      if (catsEl) catsEl.style.display = "none";
+      if (topSec) topSec.style.display = "none";
+      const gl = $("#glossary");
+      if (gl) gl.style.display = "none";
+      renderView(viewMode);
+      shown = 1;
+    } else {
+      if (catsEl) catsEl.style.display = "";
+      $("#viewFav").hidden = true;
+      $("#viewRecent").hidden = true;
+      shown = TOTAL_ITEMS;
+      applyTagFilter();
+    }
+    if (flatKey !== null) {
+      $("#flatGrid").textContent = "";
+      $("#flatToolsGrid").textContent = "";
+      $("#flatGlosGrid").textContent = "";
+      flatKey = null;
+    }
+  }
+
+  $("#searchFlat").hidden = !searching;
+  $("#empty").classList.toggle("show", shown === 0);
+  $("#resultHint").textContent = query ? `找到 ${shown} 个结果` : "";
+  syncClearBtn();
+
+  if (pinStripDirty) {
+    renderPinStrip();
+    pinStripDirty = false;
+  }
+  const pinStrip = $("#pinStrip");
+  const qaRow = $("#qaRow");
+  if (pinStrip) pinStrip.hidden = pinStrip.children.length === 0;
+  if (qaRow) qaRow.hidden = !pinStrip || pinStrip.children.length === 0;
+
+  syncSearchNav();
+  queueMicrotask(prepareCards);
+}
+
+function resetSearch() {
+  searchInput.value = "";
+  query = "";
+  closePal();
+  syncClearBtn();
+  apply();
+  searchInput.focus({ preventScroll: true });
+}
+
+/* Execute explicit search click ("点击搜索是能搜索到内容的") */
+function executeExplicitSearch() {
+  const val = searchInput.value.trim().toLowerCase();
+  if (!val) {
+    searchInput.focus();
+    openPal();
+    toast("请输入关键词（可搜工具、设计站点、域名或 AI 名词）");
+    return;
+  }
+  query = val;
+  flatKey = null; // Force fresh render
+  closePal();     // Close floating palette so search results below are completely unobstructed
+  apply();
+  const count = countSearchMatches();
+  const target = count > 0 ? $("#searchFlat") : $("#empty");
+  if (target) {
+    const y = target.getBoundingClientRect().top + window.scrollY - 88;
+    if (window.scrollY > y || y - window.scrollY > 220) {
+      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+    }
+  }
+}
+
+searchInput.addEventListener("input", () => {
+  query = searchInput.value.trim().toLowerCase();
+  syncClearBtn();
+  apply();
+  if (palOpen) renderPal();
+});
+clearBtn.addEventListener("click", resetSearch);
+searchBtn.addEventListener("click", executeExplicitSearch);
+
+/* ==========================================================================
+   9. Ctrl K Command Palette
+   ========================================================================== */
+const palette = $("#palette");
+const PAL_ICO = {
+  tool: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round'><polyline points='15 3 21 3 21 9'/><polyline points='9 21 3 21 3 15'/><line x1='21' y1='3' x2='14' y2='10'/><line x1='3' y1='21' x2='10' y2='14'/></svg>",
+  brief: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round'><rect x='3.5' y='5' width='17' height='14' rx='2'/><path d='M7 9.5h6M7 13h10M7 16h10'/></svg>",
+  fav: VIEW_ICONS.fav,
+  recent: VIEW_ICONS.recent,
+  all: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round'><rect x='3.4' y='4' width='7' height='7' rx='1.4'/><rect x='13.6' y='4' width='7' height='7' rx='1.4'/><rect x='3.4' y='13' width='7' height='7' rx='1.4'/><rect x='13.6' y='13' width='7' height='7' rx='1.4'/></svg>"
+};
+let palOpen = false;
+let palSel = 0;
+let palItems = [];
+
+function paintSel() {
+  const els = palette.querySelectorAll(".pal-item");
+  els.forEach((el) => el.classList.remove("sel"));
+  if (els[palSel]) els[palSel].classList.add("sel");
+}
+function runPal(i) {
+  const item = palItems[i];
+  if (!item) return;
+  if (item.type === "site") {
+    window.open(item.url, "_blank", "noopener");
+    recordRecent(item.url);
+    closePal();
+    searchInput.blur();
+  } else {
+    item.run();
+  }
+}
+function renderPal() {
+  const acts = [
+    {
+      ico: PAL_ICO.tool,
+      label: "高清放大 · 清除摩尔纹 · 格式转换",
+      dom: "Quick Studio",
+      run() {
+        exitSearch();
+        apply();
+        closePal();
+        searchInput.blur();
+        openStudioTool("upscale", true);
+      }
+    },
+    {
+      ico: PAL_ICO.brief,
+      label: "打开今日简报",
+      dom: "Daily Brief",
+      run() {
+        closePal();
+        searchInput.blur();
+        window.openBriefDrawer?.();
+      }
+    },
+    {
+      ico: PAL_ICO.fav,
+      label: "我的收藏",
+      dom: "Favorites",
+      run() {
+        exitSearch();
+        setView(viewMode === "fav" ? null : "fav");
+        closePal();
+        searchInput.blur();
+      }
+    },
+    {
+      ico: PAL_ICO.recent,
+      label: "最近使用",
+      dom: "Recent",
+      run() {
+        exitSearch();
+        setView(viewMode === "recent" ? null : "recent");
+        closePal();
+        searchInput.blur();
+      }
+    }
+  ];
+
+  const matchedTools = [];
+  const sites = [];
+  const glosHits = [];
+  if (query) {
+    const terms = query.split(/\s+/).filter(Boolean);
+    TOP_TOOLS_META.forEach((t) => {
+      const hay = `${t.name} ${t.tag} ${t.desc} ${t.keywords}`.toLowerCase();
+      if (terms.every((x) => hay.includes(x))) matchedTools.push(t);
+    });
+    for (const it of ALL) {
+      const dom = host(it.url);
+      const hay = `${it.name} ${it.desc} ${dom} ${it.extra} ${SYN[dom] || ""}`.toLowerCase();
+      if (terms.every((x) => hay.includes(x))) {
+        sites.push(it);
+        if (sites.length >= 6) break;
+      }
+    }
+    for (const g of FLAT_GLOSSARY) {
+      const hay = `${g.term} ${g.en} ${g.core} ${g.more} ${g.tag}`.toLowerCase();
+      if (terms.every((x) => hay.includes(x))) {
+        glosHits.push(g);
+        if (glosHits.length >= 4) break;
+      }
+    }
+  }
+
+  palItems = [];
+  const f = document.createDocumentFragment();
+  const mk = (parent, className, txt) => {
+    const d = document.createElement("div");
+    d.className = className;
+    d.textContent = txt;
+    parent.appendChild(d);
+    return d;
+  };
+
+  if (!query) {
+    mk(f, "pal-g", "快捷动作 · Quick Actions");
+    acts.forEach((a) => {
+      const idx = palItems.length;
+      palItems.push({ type: "act", run: a.run });
+      const d = document.createElement("div");
+      d.className = "pal-item";
+      d.innerHTML = `<span class="pico">${a.ico}</span><span>${a.label}</span><span class="pdom">${a.dom}</span>`;
+      d.addEventListener("pointerdown", (e) => e.preventDefault());
+      d.addEventListener("click", () => runPal(idx));
+      f.appendChild(d);
+    });
+  } else {
+    if (matchedTools.length) {
+      mk(f, "pal-g", "常用图像工具 · Studio");
+      matchedTools.forEach((t) => {
+        const idx = palItems.length;
+        palItems.push({
+          type: "act",
+          run() {
+            resetSearch();
+            openStudioTool(t.id, true);
+          }
+        });
+        const d = document.createElement("div");
+        d.className = "pal-item";
+        d.innerHTML = `<span class="pico">${PAL_ICO.tool}</span><span>${t.name}</span><span class="pdom">打开内置工具</span>`;
+        d.addEventListener("pointerdown", (e) => e.preventDefault());
+        d.addEventListener("click", () => runPal(idx));
+        f.appendChild(d);
+      });
+    }
+    if (sites.length) {
+      mk(f, "pal-g", "匹配站点 · Websites");
+      sites.forEach((it) => {
+        const idx = palItems.length;
+        palItems.push({ type: "site", url: it.url });
+        const d = document.createElement("div");
+        d.className = "pal-item";
+        d.innerHTML = `<span class="pico">${SEC_ICON[it.cat] || PAL_ICO.all}</span><span>${it.name}</span><span class="pdom">${host(it.url)}</span>`;
+        d.addEventListener("pointerdown", (e) => e.preventDefault());
+        d.addEventListener("click", () => runPal(idx));
+        f.appendChild(d);
+      });
+    }
+    if (glosHits.length) {
+      mk(f, "pal-g", "AI 名词解释 · Glossary");
+      glosHits.forEach((g) => {
+        const idx = palItems.length;
+        palItems.push({
+          type: "act",
+          run() {
+            closePal();
+            searchInput.blur();
+          }
+        });
+        const d = document.createElement("div");
+        d.className = "pal-item";
+        d.innerHTML = `<span class="pico">${GLOSS_ICO}</span><span>${g.term} · ${g.en}</span><span class="pdom">${g.tag}</span>`;
+        d.addEventListener("pointerdown", (e) => e.preventDefault());
+        d.addEventListener("click", () => runPal(idx));
+        f.appendChild(d);
+      });
+    }
+    if (!palItems.length) {
+      mk(f, "pal-empty", "没有匹配的内容 — 换个关键词试试");
+    }
+  }
+
+  palette.textContent = "";
+  const hint = document.createElement("div");
+  hint.className = "pal-hint";
+  hint.innerHTML = "<span>即时匹配联想（下方已同步平铺完整结果）</span><span>↑↓ 选择 · Enter 打开 · Esc 关闭</span>";
+  palette.appendChild(hint);
+  palette.appendChild(f);
+  palSel = 0;
+  paintSel();
+}
+
+function openPal() {
+  if (palOpen) return;
+  palOpen = true;
+  renderPal();
+  palette.classList.add("open");
+}
+function closePal() {
+  if (!palOpen) return;
+  palOpen = false;
+  palette.classList.remove("open");
+}
+
+searchInput.addEventListener("focus", openPal);
+document.addEventListener("pointerdown", (e) => {
+  if (palOpen && !e.target.closest(".searchwrap")) closePal();
+});
+
+/* ==========================================================================
+   10. Favorites, Recent History, Custom Site Modal, Theme, Scroll Spy
+   ========================================================================== */
+const BY_URL = new Map(ALL.map((it) => [it.url, it]));
+let recent = {};
+try { recent = JSON.parse(localStorage.getItem(LS_RECENT) || "{}"); } catch {}
+
+function updatePinCount() {
+  try { localStorage.setItem(LS_PIN, JSON.stringify([...pins])); } catch {}
+  const fc = document.querySelector('.navview[data-view="fav"] .cnt');
+  if (fc) fc.textContent = String(pins.size);
+}
+
+function setView(mode) {
+  viewMode = mode || null;
+  setNav(viewMode || (navHas(activeCat) ? activeCat : "all"));
+  apply();
+  if (viewMode) window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderView(mode) {
+  const isFav = mode === "fav";
+  const items = isFav
+    ? ALL.filter((it) => pins.has(it.url))
+    : Object.keys(recent)
+        .sort((a, b) => recent[b] - recent[a])
+        .map((u) => BY_URL.get(u))
+        .filter(Boolean);
+  const grid = isFav ? $("#favGrid") : $("#recGrid");
+  grid.textContent = "";
+  const f = document.createDocumentFragment();
+  items.forEach((it, i) =>
+    f.appendChild(buildCard(it.name, it.url, it.desc, it.extra, it.tint, String(i + 1).padStart(2, "0"), it.cat, it.tag))
+  );
+  grid.appendChild(f);
+  (isFav ? $("#favCount") : $("#recCount")).textContent = `${items.length} 个`;
+  (isFav ? $("#favEmpty") : $("#recEmpty")).classList.toggle("show", items.length === 0);
+  $("#viewFav").hidden = !isFav;
+  $("#viewRecent").hidden = isFav;
+}
+
+function recordRecent(url) {
+  if (!BY_URL.has(url)) return;
+  recent[url] = Date.now();
+  Object.keys(recent)
+    .sort((a, b) => recent[b] - recent[a])
+    .slice(40)
+    .forEach((k) => delete recent[k]);
+  try { localStorage.setItem(LS_RECENT, JSON.stringify(recent)); } catch {}
+  const rc = document.querySelector('.navview[data-view="recent"] .cnt');
+  if (rc) rc.textContent = String(Object.keys(recent).length);
+  if (viewMode === "recent") renderView("recent");
+}
+
+(function initRecentBadge() {
+  const rc = document.querySelector('.navview[data-view="recent"] .cnt');
+  if (rc) rc.textContent = String(Object.keys(recent).length);
+})();
+
+document.addEventListener(
+  "click",
+  (e) => {
+    if (e.target.closest(".act")) return;
+    const a = e.target.closest(".card-link, .pinchip");
+    if (!a) return;
+    const card = a.closest(".card");
+    const url = card ? card.dataset.url : a.getAttribute("href");
+    if (url) recordRecent(url);
+  },
+  true
+);
+
+function cardAction(e) {
+  const pinBtn = e.target.closest(".pin");
+  const copyBtn = e.target.closest(".copy");
+  if (!pinBtn && !copyBtn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const card = e.target.closest(".card");
+  if (!card) return;
+  const url = card.dataset.url;
+
+  if (pinBtn) {
+    if (pins.has(url)) {
+      pins.delete(url);
+      toast("已取消收藏");
+    } else {
+      pins.add(url);
+      toast("已加入收藏");
+    }
+    updatePinCount();
+    pinStripDirty = true;
+    apply();
+  }
+  if (copyBtn) {
+    const done = () => toast("链接已复制");
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(url).then(done).catch(() => fallbackCopy(url, done));
+    } else {
+      fallbackCopy(url, done);
+    }
+  }
+}
+content.addEventListener("click", cardAction);
+$("#searchFlat")?.addEventListener("click", cardAction);
+$("#viewFav")?.addEventListener("click", cardAction);
+$("#viewRecent")?.addEventListener("click", cardAction);
+
+/* 收录自定义站点 Modal */
+(function initCustomSiteModal() {
+  const btn = $("#addSiteBtn");
+  if (!btn) return;
+  const CAT_OPTS = [
+    ["design", "设计灵感"],
+    ["asset", "素材资源"],
+    ["tool", "工具箱"],
+    ["ai", "AI 实验室"],
+    ["font", "字体字库"]
+  ];
+  const modal = document.createElement("div");
+  modal.className = "addmodal";
+  modal.hidden = true;
+  modal.innerHTML = `
+    <div class="addbox">
+      <h3>收录自定义站点</h3>
+      <p>保存到本地工作台，与内置站点同样支持搜索、图标与收藏</p>
+      <label for="cusName">站点名称</label><input id="cusName" type="text" placeholder="例如：Lapa Ninja">
+      <label for="cusUrl">网址 URL</label><input id="cusUrl" type="url" placeholder="https://">
+      <label for="cusCat">所属分类</label><select id="cusCat">${CAT_OPTS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>
+      <label for="cusDesc">一句话用途描述</label><input id="cusDesc" type="text" placeholder="精选高转化率着陆页设计灵感库">
+      <div class="addfoot">
+        <button type="button" id="cusCancel">取消</button>
+        <button type="button" class="primary" id="cusSave">保存到工作台</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  btn.addEventListener("click", () => {
+    modal.hidden = false;
+    $("#cusName").focus();
+  });
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) modal.hidden = true;
+  });
+  modal.querySelector("#cusCancel").addEventListener("click", () => {
+    modal.hidden = true;
+  });
+  modal.querySelector("#cusSave").addEventListener("click", () => {
+    const name = $("#cusName").value.trim();
+    let url = $("#cusUrl").value.trim();
+    const cat = $("#cusCat").value;
+    const desc = $("#cusDesc").value.trim();
+    if (url && !/^https?:\/\//i.test(url)) url = `https://${url}`;
+    if (!name || !/^https?:\/\//i.test(url)) {
+      toast("请填写站点名称与有效网址");
+      return;
+    }
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(LS_CUSTOM) || "[]"); } catch {}
+    list.push({ name, url, desc, cat });
+    try { localStorage.setItem(LS_CUSTOM, JSON.stringify(list)); } catch {}
+    location.reload();
+  });
+})();
+
+/* Keyboard shortcuts */
+document.addEventListener("keydown", (e) => {
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  const inField = tag === "input" || tag === "textarea" || tag === "select";
+
+  if ((e.key === "/" || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey))) && document.activeElement !== searchInput) {
+    if (e.key === "/" && inField) return;
+    e.preventDefault();
+    searchInput.focus();
+    searchInput.select();
+    return;
+  }
+  if (palOpen && (e.key === "ArrowDown" || e.key === "ArrowUp") && document.activeElement === searchInput) {
+    e.preventDefault();
+    const n = palItems.length;
+    if (n) {
+      palSel = (palSel + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+      paintSel();
+    }
+    return;
+  }
+  if (e.key === "Enter" && document.activeElement === searchInput) {
+    e.preventDefault();
+    if (palOpen && palItems.length && query && palSel > 0) {
+      runPal(palSel);
+    } else {
+      executeExplicitSearch();
+    }
+    return;
+  }
+  if (e.key === "Escape") {
+    const bd = $("#briefDrawer");
+    if (bd && bd.getAttribute("aria-hidden") === "false") {
+      e.preventDefault();
+      window.closeBriefDrawer?.();
+      return;
+    }
+    if (document.activeElement === searchInput && searchInput.value.length) {
+      e.preventDefault();
+      resetSearch();
+    } else if (document.activeElement === searchInput) {
+      closePal();
+      searchInput.blur();
+    } else if (query) {
+      e.preventDefault();
+      resetSearch();
+    } else if (palOpen) {
+      closePal();
+    }
+  }
+});
+
+/* Theme toggle */
+const root = document.documentElement;
+const sysDark = matchMedia("(prefers-color-scheme: dark)");
+let themeMode = "light";
+try {
+  const saved = localStorage.getItem(LS_THEME);
+  if (saved === "dark") themeMode = "dark";
+  else if (saved === "system") themeMode = sysDark.matches ? "dark" : "light";
+} catch {}
+function applyTheme() {
+  root.dataset.theme = themeMode;
+  const btn = $("#themeBtn");
+  if (btn) {
+    const isDark = themeMode === "dark";
+    btn.setAttribute("aria-pressed", String(isDark));
+    btn.title = isDark ? "切换为浅色模式" : "切换为深色模式";
+  }
+  try { localStorage.setItem(LS_THEME, themeMode); } catch {}
+}
+$("#themeBtn")?.addEventListener("click", () => {
+  themeMode = themeMode === "dark" ? "light" : "dark";
+  applyTheme();
+});
+applyTheme();
+
+/* Scroll to top & Scroll UI */
+const toTop = $("#toTop");
+toTop?.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const cardObserver = new IntersectionObserver(
+  (entries) => {
+    entries.forEach((en, i) => {
+      if (!en.isIntersecting) return;
+      const card = en.target;
+      card.classList.remove("will-reveal");
+      card.style.animationDelay = `${Math.min(i * 45, 200)}ms`;
+      card.classList.add("card-reveal");
+      card.addEventListener(
+        "animationend",
+        () => {
+          card.classList.remove("card-reveal");
+          card.style.animationDelay = "";
+        },
+        { once: true }
+      );
+      cardObserver.unobserve(card);
+    });
+  },
+  { rootMargin: "0px 0px -5% 0px", threshold: 0.04 }
+);
+
+function prepareCards() {
+  document.querySelectorAll(".card, .term").forEach((card) => {
+    if (card.classList.contains("card-reveal")) return;
+    if (reducedMotion.matches) {
+      card.classList.remove("will-reveal");
+      return;
+    }
+    card.classList.add("will-reveal");
+    cardObserver.observe(card);
+  });
+}
+
+const toolbar = $("#toolbar");
+const sidebar = document.querySelector(".sidebar");
+let scrollQueued = false;
+function syncScrollUI() {
+  toTop?.classList.toggle("show", window.scrollY > 420);
+  if (toolbar && sidebar) {
+    const rect = toolbar.getBoundingClientRect();
+    toolbar.style.setProperty("--toolbar-h", `${rect.height}px`);
+    toolbar.style.setProperty("--glass-left", `${window.innerWidth <= 860 ? 0 : sidebar.getBoundingClientRect().right}px`);
+    toolbar.classList.toggle("stuck", rect.top <= 1);
+  }
+  scrollQueued = false;
+}
+window.addEventListener(
+  "scroll",
+  () => {
+    if (scrollQueued) return;
+    scrollQueued = true;
+    requestAnimationFrame(syncScrollUI);
+  },
+  { passive: true }
+);
+window.addEventListener("resize", syncScrollUI, { passive: true });
+if ("ResizeObserver" in window && toolbar) new ResizeObserver(syncScrollUI).observe(toolbar);
+
+/* ==========================================================================
+   11. Top Pinned 3-Tool Local Image Studio (高清放大 · 清除摩尔纹 · 格式转换)
+   ========================================================================== */
 const UPSCALE_PRESETS = {
   photo: { sharpness: 58, denoise: 25, clarity: 18 },
   ui: { sharpness: 72, denoise: 15, clarity: 24 },
   text: { sharpness: 86, denoise: 12, clarity: 32 }
 };
-
 const MOIRE_PRESETS = {
   screen: { chroma: 82, luma: 54, radius: 5, edge: 70 },
   print: { chroma: 48, luma: 78, radius: 4, edge: 62 },
   fabric: { chroma: 64, luma: 42, radius: 3, edge: 82 }
 };
 
-const state = {
-  activeTool: "upscale", // "upscale" | "moire" | "convert"
-  // Single-image workbench state (upscale & moire)
+const studio = {
+  open: false,
+  tool: "upscale",
   sourceCanvas: null,
   resultCanvas: null,
   sourceName: "sample.png",
   splitRatio: 0.5,
   splitEnabled: true,
   loupeEnabled: false,
-  upscaleScale: 2,
+  scale: 2,
   upscalePreset: "photo",
   moirePreset: "screen",
-
-  // Batch converter state
   batchFormat: "webp",
-  batchItems: [], // { id, file, name, sourceCanvas, origBytes, thumbUrl, outBlob, outBytes, outExt, outName }
-
-  // Directory state
-  activeCategory: "all",
-  searchQuery: "",
-  favOnly: false,
-  directOnly: false,
-  favorites: new Set(),
-  customSites: []
+  batchItems: []
 };
-
-/* ==========================================================================
-   Utilities
-   ========================================================================== */
-const $ = (id) => document.getElementById(id);
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -67,186 +1463,11 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function getDomain(url) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
+function baseName(fn) {
+  return (fn || "image").replace(/\.[^.]+$/, "") || "image";
 }
 
-function attachMultiSourceFavicon(boxEl, imgEl, fallbackEl, domain) {
-  const sources = [
-    `https://favicon.im/${encodeURIComponent(domain)}?larger=true`,
-    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`,
-    `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`
-  ];
-  let idx = 0;
-
-  const tryNext = () => {
-    if (idx >= sources.length) {
-      imgEl.hidden = true;
-      fallbackEl.hidden = false;
-      boxEl.classList.remove("has-favicon");
-      return;
-    }
-    imgEl.src = sources[idx++];
-  };
-
-  imgEl.addEventListener("load", () => {
-    if (imgEl.naturalWidth >= 16 && imgEl.naturalHeight >= 16) {
-      imgEl.classList.remove("is-pending");
-      fallbackEl.hidden = true;
-      boxEl.classList.add("has-favicon");
-    } else {
-      tryNext();
-    }
-  });
-  imgEl.addEventListener("error", tryNext);
-  tryNext();
-}
-
-function getSiteBrandColor(site) {
-  const FIXED_COLORS = {
-    squoosh: "#F0437E",
-    photopea: "#18A497",
-    bigjpg: "#2F6DF6",
-    tinypng: "#56B452",
-    removebg: "#44546A",
-    qingtools: "#2B74F5",
-    convertio: "#DF3A33",
-    vectorpea: "#1E88E5",
-    unsplash: "#14161A",
-    pexels: "#05A081",
-    pixabay: "#2EC66D",
-    splitshire: "#2E6CF6",
-    kaboompics: "#C9527A",
-    foodiesfeed: "#E06B26",
-    hippopx: "#3B82F6",
-    jimeng: "#1C1E26",
-    liblib: "#5458F7",
-    upscayl: "#6448F5",
-    krea: "#1A1D24",
-    recraft: "#181B22",
-    clipdrop: "#2563EB",
-    huaban: "#E63946",
-    behance: "#1769FF",
-    dribbble: "#EA4C89",
-    pinterest: "#E60023",
-    godly: "#181A20",
-    mobbin: "#14161A",
-    zcool: "#F5A623",
-    coolors: "#2563EB",
-    zhongguose: "#C0392B",
-    nipponcolors: "#335C67",
-    adobecolor: "#1473E6",
-    webgradients: "#6C63FF",
-    realtimecolors: "#2B59C3",
-    iconfont: "#FF6A00",
-    lucide: "#F56565",
-    remixicon: "#2563EB",
-    maoken: "#D9483B",
-    zishe: "#2F54EB",
-    googlefonts: "#4285F4",
-    phosphor: "#1F2937",
-    figma: "#0ACF83",
-    "apple-hig": "#1D1D1F",
-    "ant-design": "#1677FF",
-    tdesign: "#0052D9",
-    "component-gallery": "#4F46E5",
-    mockupworld: "#0EA5E9",
-    lsgraphics: "#181A1F"
-  };
-  if (FIXED_COLORS[site.id]) return FIXED_COLORS[site.id];
-  const palette = ["#3B6EF6", "#05A081", "#2EC66D", "#E06B26", "#6448F5", "#EA4C89", "#0EA5E9"];
-  let hash = 0;
-  for (const ch of site.name || "P") hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return palette[hash % palette.length];
-}
-
-function getStudioSpecimenMark(site) {
-  const FIXED_MARKS = {
-    squoosh: "SQ",
-    photopea: "PS",
-    bigjpg: "BJ",
-    tinypng: "TP",
-    removebg: "RB",
-    qingtools: "轻工",
-    convertio: "CV",
-    vectorpea: "SV",
-    unsplash: "UN",
-    pexels: "PX",
-    pixabay: "PB",
-    splitshire: "SS",
-    kaboompics: "KB",
-    foodiesfeed: "FD",
-    hippopx: "HP",
-    jimeng: "即梦",
-    liblib: "LB",
-    upscayl: "UP",
-    krea: "KR",
-    recraft: "RC",
-    clipdrop: "CD",
-    huaban: "花瓣",
-    behance: "BE",
-    dribbble: "DR",
-    pinterest: "PI",
-    godly: "GD",
-    mobbin: "MB",
-    zcool: "站酷",
-    coolors: "CO",
-    zhongguose: "中色",
-    nipponcolors: "和色",
-    adobecolor: "AC",
-    webgradients: "WG",
-    realtimecolors: "RT",
-    iconfont: "阿里",
-    lucide: "LU",
-    remixicon: "RX",
-    maoken: "猫啃",
-    zishe: "字由",
-    googlefonts: "GF",
-    phosphor: "PH",
-    figma: "FG",
-    "apple-hig": "AP",
-    "ant-design": "AD",
-    tdesign: "TD",
-    "component-gallery": "CG",
-    mockupworld: "MW",
-    lsgraphics: "LS"
-  };
-  if (FIXED_MARKS[site.id]) return FIXED_MARKS[site.id];
-  const clean = (site.name || "").trim();
-  const cjk = clean.match(/[\u4e00-\u9fa5]{2}/);
-  if (cjk) return cjk[0];
-  const words = clean.split(/[\s.-]+/).filter(Boolean);
-  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
-  return clean.slice(0, 2).toUpperCase() || "PD";
-}
-
-function syncRadioGroup(buttons, activeBtn) {
-  buttons.forEach((b) => {
-    const isAct = b === activeBtn;
-    b.classList.toggle("is-active", isAct);
-    b.setAttribute("aria-checked", String(isAct));
-  });
-}
-function baseNameWithoutExt(filename) {
-  return filename.replace(/\.[^.]+$/, "") || "image";
-}
-
-function showToast(message) {
-  const region = $("toastRegion");
-  const item = document.createElement("div");
-  item.className = "toast-item";
-  item.textContent = message;
-  region.appendChild(item);
-  setTimeout(() => {
-    item.remove();
-  }, 2400);
-}
-
-function triggerDownload(blobOrBytes, filename, mime = "application/octet-stream") {
+function downloadBlob(blobOrBytes, filename, mime = "application/octet-stream") {
   const blob = blobOrBytes instanceof Blob ? blobOrBytes : new Blob([blobOrBytes], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -259,9 +1480,7 @@ function triggerDownload(blobOrBytes, filename, mime = "application/octet-stream
 }
 
 function canvasToBlob(canvas, mime, quality) {
-  return new Promise((resolve) => {
-    canvas.toBlob((blob) => resolve(blob), mime, quality);
-  });
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b), mime, quality));
 }
 
 async function fileToCanvas(file) {
@@ -269,312 +1488,234 @@ async function fileToCanvas(file) {
   try {
     const img = new Image();
     img.decoding = "async";
-    await new Promise((resolve, reject) => {
-      img.onload = resolve;
-      img.onerror = () => reject(new Error("无法解码该图片格式"));
+    await new Promise((res, rej) => {
+      img.onload = res;
+      img.onerror = () => rej(new Error("无法解析该图片文件"));
       img.src = url;
     });
-    const w = img.naturalWidth || img.width || 512;
-    const h = img.naturalHeight || img.height || 512;
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0, w, h);
-    return canvas;
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth || img.width || 512;
+    c.height = img.naturalHeight || img.height || 512;
+    c.getContext("2d", { willReadFrequently: true }).drawImage(img, 0, 0);
+    return c;
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-/* ==========================================================================
-   Theme & LocalStorage Init
-   ========================================================================== */
-function loadSavedState() {
-  try {
-    const savedTheme = localStorage.getItem(STORAGE_KEYS.theme);
-    const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-    const theme = savedTheme || (prefersDark ? "dark" : "light");
-    document.documentElement.setAttribute("data-theme", theme);
+function openStudioTool(toolId, scrollIntoView = false) {
+  studio.open = true;
+  studio.tool = toolId;
+  $("#pdeskStudio").hidden = false;
 
-    const favRaw = JSON.parse(localStorage.getItem(STORAGE_KEYS.favorites) || "[]");
-    if (Array.isArray(favRaw)) state.favorites = new Set(favRaw);
-
-    const customRaw = JSON.parse(localStorage.getItem(STORAGE_KEYS.customSites) || "[]");
-    if (Array.isArray(customRaw)) state.customSites = customRaw;
-  } catch {
-    // Ignore storage restriction errors in private iframes
-  }
-
-  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-  $("shortcutHint").textContent = isMac ? "⌘K" : "Ctrl K";
-}
-
-function saveFavorites() {
-  try {
-    localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify([...state.favorites]));
-  } catch {}
-}
-
-function saveCustomSites() {
-  try {
-    localStorage.setItem(STORAGE_KEYS.customSites, JSON.stringify(state.customSites));
-  } catch {}
-}
-
-/* ==========================================================================
-   Top Workbench: Tab Switching & Single-Image Processing
-   ========================================================================== */
-let processTimer = null;
-let renderSeq = 0;
-
-function switchTool(toolId) {
-  state.activeTool = toolId;
-
-  document.querySelectorAll(".tool-tab").forEach((btn) => {
-    const active = btn.dataset.tool === toolId;
-    btn.classList.toggle("is-active", active);
-    btn.setAttribute("aria-selected", String(active));
-    if (active) $("panel-workbench").setAttribute("aria-labelledby", btn.id);
+  document.querySelectorAll("#topToolsSec > .pdesk-cards .pdesk-card").forEach((c) => {
+    c.classList.toggle("on", c.dataset.tool === toolId);
+  });
+  document.querySelectorAll("[data-pds-tab]").forEach((t) => {
+    t.classList.toggle("on", t.dataset.pdsTab === toolId);
   });
 
-  document.querySelectorAll("[data-jump-tool]").forEach((btn) => {
-    btn.classList.toggle("is-tool-active", btn.dataset.jumpTool === toolId);
-  });
-
-  $("controls-upscale").hidden = toolId !== "upscale";
-  $("controls-moire").hidden = toolId !== "moire";
-  $("controls-convert").hidden = toolId !== "convert";
+  $("#controls-upscale").hidden = toolId !== "upscale";
+  $("#controls-moire").hidden = toolId !== "moire";
+  $("#controls-convert").hidden = toolId !== "convert";
 
   const isBatch = toolId === "convert";
-  $("singleStageView").hidden = isBatch;
-  $("batchStageView").hidden = !isBatch;
-
-  if (!isBatch) {
-    $("dropzoneTitle").textContent = toolId === "upscale"
-      ? "拖入图片高清放大，或点击选择本地文件"
-      : "拖入屏摄或扫描图，一键消除彩色摩尔纹";
-    $("plateCodeLabel").textContent = toolId === "upscale"
-      ? "LOCAL YCbCr UPSCALER"
-      : "LOCAL MOIRE NOTCH FILTER";
-    if (state.sourceCanvas) {
+  $("#batchStageView").hidden = !isBatch;
+  if (isBatch) {
+    $("#emptyDropzone").hidden = true;
+    $("#compareWorkspace").hidden = true;
+  } else {
+    $("#dropzoneTitle").textContent =
+      toolId === "upscale" ? "拖入需要高清放大的图片，或点击选择文件" : "拖入需要清除摩尔纹的屏摄 / 扫描图片";
+    if (studio.sourceCanvas) {
+      $("#emptyDropzone").hidden = true;
+      $("#compareWorkspace").hidden = false;
       scheduleSingleProcess();
+    } else {
+      $("#emptyDropzone").hidden = false;
+      $("#compareWorkspace").hidden = true;
     }
   }
+
+  if (scrollIntoView) {
+    $("#topToolsSec")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+function closeStudio() {
+  studio.open = false;
+  $("#pdeskStudio").hidden = true;
+  document.querySelectorAll("#topToolsSec > .pdesk-cards .pdesk-card").forEach((c) => c.classList.remove("on"));
 }
 
 function updateSplitUI(ratio) {
-  state.splitRatio = Math.max(0.02, Math.min(0.98, ratio));
-  const pct = (state.splitRatio * 100).toFixed(2);
-  $("beforeClip").style.clipPath = state.splitEnabled
-    ? `inset(0 ${(100 - state.splitRatio * 100).toFixed(2)}% 0 0)`
+  studio.splitRatio = Math.max(0.02, Math.min(0.98, ratio));
+  const pct = (studio.splitRatio * 100).toFixed(2);
+  $("#beforeClip").style.clipPath = studio.splitEnabled
+    ? `inset(0 ${(100 - studio.splitRatio * 100).toFixed(2)}% 0 0)`
     : "inset(0 100% 0 0)";
-  $("splitHandle").style.left = `${pct}%`;
-  $("splitHandle").setAttribute("aria-valuenow", String(Math.round(state.splitRatio * 100)));
-  $("splitHandle").hidden = !state.splitEnabled;
-  $("tagBefore").hidden = !state.splitEnabled;
+  $("#splitHandle").style.left = `${pct}%`;
+  $("#splitHandle").hidden = !studio.splitEnabled;
+  $("#tagBefore").hidden = !studio.splitEnabled;
 }
 
+let procTimer = null;
+let procSeq = 0;
 function scheduleSingleProcess() {
-  if (!state.sourceCanvas || state.activeTool === "convert") return;
-  clearTimeout(processTimer);
+  if (!studio.sourceCanvas || studio.tool === "convert") return;
+  clearTimeout(procTimer);
+  $("#processingPill").hidden = false;
+  const seq = ++procSeq;
 
-  const pill = $("processingPill");
-  $("processingText").textContent = state.activeTool === "upscale"
-    ? "正在进行重采样与边缘锐化..."
-    : "正在抑制彩纹与周期网格纹...";
-  pill.hidden = false;
-
-  const seq = ++renderSeq;
-  processTimer = setTimeout(() => {
+  procTimer = setTimeout(() => {
     requestAnimationFrame(() => {
-      if (seq !== renderSeq || !state.sourceCanvas) return;
-
-      let outCanvas;
-      if (state.activeTool === "upscale") {
-        outCanvas = processUpscaleCanvas(state.sourceCanvas, state.upscaleScale, {
-          preset: state.upscalePreset,
-          sharpness: Number($("upscaleSharpness").value),
-          denoise: Number($("upscaleDenoise").value),
-          clarity: Number($("upscaleClarity").value)
+      if (seq !== procSeq || !studio.sourceCanvas) return;
+      let out;
+      if (studio.tool === "upscale") {
+        out = processUpscaleCanvas(studio.sourceCanvas, studio.scale, {
+          preset: studio.upscalePreset,
+          sharpness: Number($("#upscaleSharpness").value),
+          denoise: Number($("#upscaleDenoise").value),
+          clarity: Number($("#upscaleClarity").value)
         });
-        $("tagAfter").textContent = `${state.upscaleScale}× 高清锐化`;
-        $("downloadUpscaleBtn").disabled = false;
+        $("#tagAfter").textContent = `${studio.scale}× 高清锐化`;
+        $("#downloadUpscaleBtn").disabled = false;
       } else {
-        outCanvas = processMoireCanvas(state.sourceCanvas, {
-          chroma: Number($("moireChroma").value),
-          luma: Number($("moireLuma").value),
-          radius: Number($("moireRadius").value),
-          edge: Number($("moireEdge").value)
+        out = processMoireCanvas(studio.sourceCanvas, {
+          chroma: Number($("#moireChroma").value),
+          luma: Number($("#moireLuma").value),
+          radius: Number($("#moireRadius").value),
+          edge: Number($("#moireEdge").value)
         });
-        $("tagAfter").textContent = "已去摩尔纹";
-        $("downloadMoireBtn").disabled = false;
+        $("#tagAfter").textContent = "已去摩尔纹";
+        $("#downloadMoireBtn").disabled = false;
       }
 
-      state.resultCanvas = outCanvas;
+      studio.resultCanvas = out;
+      const afterEl = $("#afterCanvas");
+      const beforeEl = $("#beforeCanvas");
+      afterEl.width = out.width;
+      afterEl.height = out.height;
+      afterEl.getContext("2d").drawImage(out, 0, 0);
 
-      // Render both before & after at matching display coordinate resolution
-      const afterEl = $("afterCanvas");
-      const beforeEl = $("beforeCanvas");
-      afterEl.width = outCanvas.width;
-      afterEl.height = outCanvas.height;
-      afterEl.getContext("2d").drawImage(outCanvas, 0, 0);
-
-      beforeEl.width = outCanvas.width;
-      beforeEl.height = outCanvas.height;
+      beforeEl.width = out.width;
+      beforeEl.height = out.height;
       const bCtx = beforeEl.getContext("2d");
-      bCtx.imageSmoothingEnabled = state.activeTool !== "upscale";
-      bCtx.drawImage(state.sourceCanvas, 0, 0, outCanvas.width, outCanvas.height);
+      bCtx.imageSmoothingEnabled = studio.tool !== "upscale";
+      bCtx.drawImage(studio.sourceCanvas, 0, 0, out.width, out.height);
 
-      $("metaFilename").textContent = state.sourceName;
-      $("metaDimensions").textContent = state.activeTool === "upscale"
-        ? `${state.sourceCanvas.width} × ${state.sourceCanvas.height} → ${outCanvas.width} × ${outCanvas.height}`
-        : `${outCanvas.width} × ${outCanvas.height} px`;
+      $("#metaFilename").textContent = studio.sourceName;
+      $("#metaDimensions").textContent =
+        studio.tool === "upscale"
+          ? `${studio.sourceCanvas.width}×${studio.sourceCanvas.height} → ${out.width}×${out.height}`
+          : `${out.width}×${out.height} px`;
 
-      const wasHidden = $("compareWorkspace").hidden;
-      $("emptyDropzone").hidden = true;
-      $("compareWorkspace").hidden = false;
-      pill.hidden = true;
-
-      if (wasHidden && state.splitEnabled) {
-        updateSplitUI(0.66);
-        requestAnimationFrame(() => {
-          $("beforeClip").classList.add("is-calibrating");
-          $("splitHandle").classList.add("is-calibrating");
-          updateSplitUI(0.5);
-          setTimeout(() => {
-            $("beforeClip").classList.remove("is-calibrating");
-            $("splitHandle").classList.remove("is-calibrating");
-          }, 440);
-        });
-      } else {
-        updateSplitUI(state.splitRatio);
-      }
+      $("#emptyDropzone").hidden = true;
+      $("#compareWorkspace").hidden = false;
+      $("#processingPill").hidden = true;
+      updateSplitUI(studio.splitRatio);
     });
-  }, 45);
+  }, 40);
 }
 
-async function loadSingleFile(file) {
+async function loadSingleImageFile(file) {
   try {
-    const canvas = await fileToCanvas(file);
-    state.sourceCanvas = canvas;
-    state.sourceName = file.name || "clipboard-image.png";
+    studio.sourceCanvas = await fileToCanvas(file);
+    studio.sourceName = file.name || "pasted-image.png";
     scheduleSingleProcess();
   } catch (err) {
-    showToast(err.message || "图片读取失败，请更换有效图片文件");
+    toast(err.message || "图片读取失败");
   }
 }
 
-function loadSingleDemo() {
-  const kind = state.activeTool === "moire" ? "moire" : "upscale";
-  state.sourceCanvas = createDemoSpecimenCanvas(kind);
-  state.sourceName = kind === "moire" ? "screen-moire-demo.png" : "lowres-poster-demo.png";
-  scheduleSingleProcess();
-  showToast(kind === "moire" ? "已载入屏摄摩尔纹样张，拖动中间红线对比" : "已载入低清样张，可开启 2.5× 检片镜对比细节");
-}
-
-async function exportCurrentSingleResult() {
-  if (!state.resultCanvas) return;
-  const selectEl = state.activeTool === "upscale" ? $("upscaleOutFormat") : $("moireOutFormat");
-  const mime = selectEl.value;
+async function exportSingleResult() {
+  if (!studio.resultCanvas) return;
+  const sel = studio.tool === "upscale" ? $("#upscaleOutFormat") : $("#moireOutFormat");
+  const mime = sel.value;
   const ext = mime === "image/webp" ? "webp" : mime === "image/jpeg" ? "jpg" : "png";
-  const suffix = state.activeTool === "upscale" ? `${state.upscaleScale}x-hd` : "clean";
+  const suffix = studio.tool === "upscale" ? `${studio.scale}x-hd` : "clean";
 
-  let exportCanvas = state.resultCanvas;
+  let outC = studio.resultCanvas;
   if (mime === "image/jpeg") {
-    exportCanvas = document.createElement("canvas");
-    exportCanvas.width = state.resultCanvas.width;
-    exportCanvas.height = state.resultCanvas.height;
-    const ctx = exportCanvas.getContext("2d");
+    outC = document.createElement("canvas");
+    outC.width = studio.resultCanvas.width;
+    outC.height = studio.resultCanvas.height;
+    const ctx = outC.getContext("2d");
     ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
-    ctx.drawImage(state.resultCanvas, 0, 0);
+    ctx.fillRect(0, 0, outC.width, outC.height);
+    ctx.drawImage(studio.resultCanvas, 0, 0);
   }
-
-  const blob = await canvasToBlob(exportCanvas, mime, 0.94);
-  if (!blob) {
-    showToast("导出失败，请尝试切换 PNG 格式");
-    return;
-  }
-  const filename = `${baseNameWithoutExt(state.sourceName)}-${suffix}.${ext}`;
-  triggerDownload(blob, filename, mime);
-  showToast(`已下载 ${filename} (${formatBytes(blob.size)})`);
+  const blob = await canvasToBlob(outC, mime, 0.94);
+  if (!blob) return;
+  const fn = `${baseName(studio.sourceName)}-${suffix}.${ext}`;
+  downloadBlob(blob, fn, mime);
+  toast(`已下载 ${fn}`);
 }
 
-/* ==========================================================================
-   Batch Format Converter Engine
-   ========================================================================== */
-function updateFormatControlVisibility() {
-  const fmt = state.batchFormat;
-  $("qualityGroup").hidden = fmt === "png" || fmt === "ico" || fmt === "bmp";
-  $("icoSizeGroup").hidden = fmt !== "ico";
-  $("resizeCapGroup").hidden = fmt === "ico";
-  $("bgFillGroup").hidden = fmt !== "jpeg" && fmt !== "bmp";
+/* Batch Format Converter */
+function syncFormatUI() {
+  const fmt = studio.batchFormat;
+  $("#qualityGroup").hidden = fmt === "png" || fmt === "ico" || fmt === "bmp";
+  $("#icoSizeGroup").hidden = fmt !== "ico";
+  $("#resizeCapGroup").hidden = fmt === "ico";
+  $("#bgFillGroup").hidden = fmt !== "jpeg" && fmt !== "bmp";
 }
 
-async function convertSingleBatchItem(item) {
-  const fmt = state.batchFormat;
-  const quality = Number($("convertQuality").value) / 100;
-  const maxDim = Number($("convertMaxDim").value);
-  const bgColor = $("convertBgColor").value || "#ffffff";
-
+async function convertOneItem(item) {
+  const fmt = studio.batchFormat;
+  const quality = Number($("#convertQuality").value) / 100;
+  const maxDim = Number($("#convertMaxDim").value);
+  const bg = $("#convertBgColor").value || "#ffffff";
   const src = item.sourceCanvas;
-  let outW = src.width;
-  let outH = src.height;
+  let w = src.width;
+  let h = src.height;
 
-  if (fmt !== "ico" && maxDim > 0 && Math.max(outW, outH) > maxDim) {
-    const ratio = maxDim / Math.max(outW, outH);
-    outW = Math.max(1, Math.round(outW * ratio));
-    outH = Math.max(1, Math.round(outH * ratio));
+  if (fmt !== "ico" && maxDim > 0 && Math.max(w, h) > maxDim) {
+    const r = maxDim / Math.max(w, h);
+    w = Math.max(1, Math.round(w * r));
+    h = Math.max(1, Math.round(h * r));
   }
 
   if (fmt === "ico") {
-    const icoSpec = $("convertIcoSize").value;
-    const sizes = icoSpec === "multi" ? [16, 32, 48] : [Number(icoSpec)];
+    const spec = $("#convertIcoSize").value;
+    const sizes = spec === "multi" ? [16, 32, 48] : [Number(spec)];
     const entries = [];
     for (const sz of sizes) {
       const c = document.createElement("canvas");
       c.width = sz;
       c.height = sz;
       const ctx = c.getContext("2d");
-      ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
-      // Fit centered preserving aspect ratio
-      const scale = Math.min(sz / src.width, sz / src.height);
-      const dw = Math.round(src.width * scale);
-      const dh = Math.round(src.height * scale);
+      const sc = Math.min(sz / src.width, sz / src.height);
+      const dw = Math.round(src.width * sc);
+      const dh = Math.round(src.height * sc);
       ctx.drawImage(src, Math.round((sz - dw) / 2), Math.round((sz - dh) / 2), dw, dh);
-      const pngBlob = await canvasToBlob(c, "image/png");
-      const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
-      entries.push({ size: sz, pngBytes });
+      const b = await canvasToBlob(c, "image/png");
+      entries.push({ size: sz, pngBytes: new Uint8Array(await b.arrayBuffer()) });
     }
-    const icoBytes = encodeICO(entries);
-    item.outBlob = new Blob([icoBytes], { type: "image/x-icon" });
-    item.outBytes = icoBytes.byteLength;
+    const ico = encodeICO(entries);
+    item.outBlob = new Blob([ico], { type: "image/x-icon" });
+    item.outBytes = ico.byteLength;
     item.outExt = "ico";
-    item.outDims = icoSpec === "multi" ? "16/32/48 px" : `${icoSpec}×${icoSpec}`;
-    item.outName = `${baseNameWithoutExt(item.name)}.ico`;
+    item.outName = `${baseName(item.name)}.ico`;
     return;
   }
 
   const work = document.createElement("canvas");
-  work.width = outW;
-  work.height = outH;
-  const wCtx = work.getContext("2d", { willReadFrequently: fmt === "bmp" });
-  wCtx.imageSmoothingEnabled = true;
-  wCtx.imageSmoothingQuality = "high";
-
+  work.width = w;
+  work.height = h;
+  const ctx = work.getContext("2d", { willReadFrequently: fmt === "bmp" });
+  ctx.imageSmoothingQuality = "high";
   if (fmt === "jpeg" || fmt === "bmp") {
-    wCtx.fillStyle = bgColor;
-    wCtx.fillRect(0, 0, outW, outH);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
   }
-  wCtx.drawImage(src, 0, 0, outW, outH);
+  ctx.drawImage(src, 0, 0, w, h);
 
   if (fmt === "bmp") {
-    const rgba = wCtx.getImageData(0, 0, outW, outH).data;
-    const bmpBytes = encodeBMP(rgba, outW, outH);
-    item.outBlob = new Blob([bmpBytes], { type: "image/bmp" });
-    item.outBytes = bmpBytes.byteLength;
+    const bmp = encodeBMP(ctx.getImageData(0, 0, w, h).data, w, h);
+    item.outBlob = new Blob([bmp], { type: "image/bmp" });
+    item.outBytes = bmp.byteLength;
     item.outExt = "bmp";
   } else {
     const mime = fmt === "webp" ? "image/webp" : fmt === "jpeg" ? "image/jpeg" : "image/png";
@@ -583,864 +1724,263 @@ async function convertSingleBatchItem(item) {
     item.outBytes = blob ? blob.size : 0;
     item.outExt = fmt === "jpeg" ? "jpg" : fmt;
   }
-
-  item.outDims = `${outW}×${outH}`;
-  item.outName = `${baseNameWithoutExt(item.name)}.${item.outExt}`;
+  item.outName = `${baseName(item.name)}.${item.outExt}`;
 }
 
-let batchConvertTimer = null;
-function scheduleBatchReconvert() {
-  clearTimeout(batchConvertTimer);
-  batchConvertTimer = setTimeout(async () => {
-    for (const item of state.batchItems) {
-      await convertSingleBatchItem(item);
-    }
-    renderBatchQueue();
-  }, 60);
-}
-
-function renderBatchQueue() {
-  const listEl = $("batchList");
-  const hasItems = state.batchItems.length > 0;
-  $("batchEmptyGuide").hidden = hasItems;
-  $("batchQueueHeader").hidden = !hasItems;
-  $("downloadBatchZipBtn").disabled = !hasItems;
-
-  if (!hasItems) {
-    listEl.innerHTML = "";
-    $("downloadBatchBtnText").textContent = "打包下载全部 (ZIP)";
+function renderBatchList() {
+  const list = $("#batchList");
+  const has = studio.batchItems.length > 0;
+  $("#batchEmptyGuide").hidden = has;
+  $("#batchQueueHeader").hidden = !has;
+  $("#downloadBatchZipBtn").disabled = !has;
+  list.textContent = "";
+  if (!has) {
+    $("#downloadBatchBtnText").textContent = "打包下载全部 (ZIP)";
     return;
   }
 
-  let totalOrig = 0;
-  let totalOut = 0;
-  listEl.innerHTML = "";
-
-  state.batchItems.forEach((item) => {
-    totalOrig += item.origBytes;
-    totalOut += item.outBytes || 0;
-
+  let origSum = 0;
+  let outSum = 0;
+  studio.batchItems.forEach((it) => {
+    origSum += it.origBytes;
+    outSum += it.outBytes;
     const li = document.createElement("li");
-    li.className = "batch-item";
-
-    const ratioDiff = item.origBytes > 0
-      ? Math.round(((item.outBytes - item.origBytes) / item.origBytes) * 100)
-      : 0;
-    const deltaText = ratioDiff <= 0 ? `${ratioDiff}%` : `+${ratioDiff}%`;
-    const deltaClass = ratioDiff <= 0 ? "delta-good" : "delta-neutral";
-
+    li.className = "pds-qitem";
     li.innerHTML = `
-      <img class="batch-thumb" src="${item.thumbUrl}" alt="" />
-      <div class="batch-meta">
-        <div class="batch-name"></div>
-        <div class="batch-stats">
-          <span>${item.outDims || ""}</span>
-          <span>·</span>
-          <span>${formatBytes(item.origBytes)} → ${formatBytes(item.outBytes)}</span>
-          <span class="${deltaClass}">(${deltaText})</span>
-        </div>
+      <img src="${it.thumbUrl}" alt="">
+      <div class="pds-qmeta">
+        <div class="pds-qname"></div>
+        <div class="pds-qstat">${formatBytes(it.origBytes)} → ${formatBytes(it.outBytes)}</div>
       </div>
-      <div class="batch-item-actions">
-        <button type="button" class="btn btn-secondary btn-sm js-dl-one">下载 .${item.outExt.toUpperCase()}</button>
-        <button type="button" class="icon-close-btn js-rm-one" aria-label="移除该图片">
-          <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
+      <button type="button" class="pds-chip js-dl">下载</button>
     `;
-    li.querySelector(".batch-name").textContent = item.outName;
-    li.querySelector(".js-dl-one").addEventListener("click", () => {
-      if (item.outBlob) triggerDownload(item.outBlob, item.outName);
-    });
-    li.querySelector(".js-rm-one").addEventListener("click", () => {
-      URL.revokeObjectURL(item.thumbUrl);
-      state.batchItems = state.batchItems.filter((x) => x.id !== item.id);
-      renderBatchQueue();
-    });
-    listEl.appendChild(li);
+    li.querySelector(".pds-qname").textContent = it.outName;
+    li.querySelector(".js-dl").addEventListener("click", () => downloadBlob(it.outBlob, it.outName));
+    list.appendChild(li);
   });
 
-  $("batchSummaryText").textContent =
-    `共 ${state.batchItems.length} 张 · 总计 ${formatBytes(totalOrig)} → ${formatBytes(totalOut)}`;
-  $("downloadBatchBtnText").textContent = state.batchItems.length === 1
-    ? `下载转换后文件 (.${state.batchItems[0].outExt.toUpperCase()})`
-    : `打包下载全部 ${state.batchItems.length} 张 (ZIP)`;
+  $("#batchSummaryText").textContent = `共 ${studio.batchItems.length} 张 · ${formatBytes(origSum)} → ${formatBytes(outSum)}`;
+  $("#downloadBatchBtnText").textContent =
+    studio.batchItems.length === 1
+      ? `下载 .${studio.batchItems[0].outExt.toUpperCase()}`
+      : `打包下载全部 ${studio.batchItems.length} 张 (ZIP)`;
 }
 
-async function addFilesToBatch(fileList) {
-  const files = [...fileList].filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|svg|bmp|gif|avif)$/i.test(f.name));
-  if (!files.length) {
-    showToast("未检测到支持的图片文件");
+async function addBatchFiles(files) {
+  const valid = [...files].filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|svg|bmp|gif|avif)$/i.test(f.name));
+  if (!valid.length) {
+    toast("未识别到支持的图片格式");
     return;
   }
-
-  for (const file of files) {
+  for (const f of valid) {
     try {
-      const sourceCanvas = await fileToCanvas(file);
-      const thumbCanvas = document.createElement("canvas");
-      thumbCanvas.width = 84;
-      thumbCanvas.height = 84;
-      const tCtx = thumbCanvas.getContext("2d");
-      const scale = Math.max(84 / sourceCanvas.width, 84 / sourceCanvas.height);
-      const dw = sourceCanvas.width * scale;
-      const dh = sourceCanvas.height * scale;
-      tCtx.drawImage(sourceCanvas, (84 - dw) / 2, (84 - dh) / 2, dw, dh);
-      const thumbBlob = await canvasToBlob(thumbCanvas, "image/webp", 0.8);
-
+      const sc = await fileToCanvas(f);
+      const tc = document.createElement("canvas");
+      tc.width = 76;
+      tc.height = 76;
+      tc.getContext("2d").drawImage(sc, 0, 0, 76, 76);
+      const tb = await canvasToBlob(tc, "image/webp", 0.8);
       const item = {
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        name: file.name || "image.png",
-        sourceCanvas,
-        origBytes: file.size || 0,
-        thumbUrl: URL.createObjectURL(thumbBlob || file),
+        id: `${Date.now()}_${Math.random()}`,
+        name: f.name || "image.png",
+        sourceCanvas: sc,
+        origBytes: f.size || 0,
+        thumbUrl: URL.createObjectURL(tb || f),
         outBlob: null,
         outBytes: 0,
-        outExt: state.batchFormat,
+        outExt: studio.batchFormat,
         outName: ""
       };
-      await convertSingleBatchItem(item);
-      state.batchItems.push(item);
-    } catch {
-      showToast(`跳过无法解析的文件: ${file.name}`);
+      await convertOneItem(item);
+      studio.batchItems.push(item);
+    } catch {}
+  }
+  renderBatchList();
+}
+
+let reconvTimer = null;
+function scheduleBatchReconvert() {
+  clearTimeout(reconvTimer);
+  reconvTimer = setTimeout(async () => {
+    for (const it of studio.batchItems) await convertOneItem(it);
+    renderBatchList();
+  }, 50);
+}
+
+(function wireTopStudioEvents() {
+  // Click or drag-drop onto the 3 top pinned cards
+  document.querySelectorAll("#topToolsSec > .pdesk-cards .pdesk-card").forEach((card) => {
+    const tId = card.dataset.tool;
+    card.addEventListener("click", () => {
+      if (studio.open && studio.tool === tId) {
+        closeStudio();
+      } else {
+        openStudioTool(tId, false);
+      }
+    });
+    card.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      card.classList.add("is-dragover");
+    });
+    card.addEventListener("dragleave", () => card.classList.remove("is-dragover"));
+    card.addEventListener("drop", (e) => {
+      e.preventDefault();
+      card.classList.remove("is-dragover");
+      const files = e.dataTransfer?.files;
+      openStudioTool(tId, false);
+      if (files?.length) {
+        if (tId === "convert") addBatchFiles(files);
+        else loadSingleImageFile(files[0]);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-pds-tab]").forEach((t) => {
+    t.addEventListener("click", () => openStudioTool(t.dataset.pdsTab, false));
+  });
+  $("#pdsCloseBtn").addEventListener("click", closeStudio);
+
+  // Single stage inputs
+  $("#pickSingleBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("#fileInputSingle").click();
+  });
+  $("#emptyDropzone").addEventListener("click", () => $("#fileInputSingle").click());
+  $("#replaceImageBtn").addEventListener("click", () => $("#fileInputSingle").click());
+  $("#fileInputSingle").addEventListener("change", (e) => {
+    if (e.target.files?.[0]) loadSingleImageFile(e.target.files[0]);
+    e.target.value = "";
+  });
+
+  $("#loadSampleBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const kind = studio.tool === "moire" ? "moire" : "upscale";
+    studio.sourceCanvas = createDemoSpecimenCanvas(kind);
+    studio.sourceName = kind === "moire" ? "screen-moire-demo.png" : "lowres-poster-demo.png";
+    scheduleSingleProcess();
+    toast(kind === "moire" ? "已载入屏摄摩尔纹样张，拖动蓝线对比" : "已载入高清放大样张，可开启 2.5× 放大镜查看");
+  });
+
+  const pdsStage = $("#pdsStage");
+  pdsStage.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    $("#emptyDropzone").classList.add("is-dragover");
+    $("#batchDropzone").classList.add("is-dragover");
+  });
+  pdsStage.addEventListener("dragleave", () => {
+    $("#emptyDropzone").classList.remove("is-dragover");
+    $("#batchDropzone").classList.remove("is-dragover");
+  });
+  pdsStage.addEventListener("drop", (e) => {
+    e.preventDefault();
+    $("#emptyDropzone").classList.remove("is-dragover");
+    $("#batchDropzone").classList.remove("is-dragover");
+    const files = e.dataTransfer?.files;
+    if (!files?.length) return;
+    if (studio.tool === "convert") addBatchFiles(files);
+    else loadSingleImageFile(files[0]);
+  });
+
+  // Global image clipboard paste
+  window.addEventListener("paste", (e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const imgs = [];
+    for (const it of items) {
+      if (it.type.startsWith("image/")) {
+        const f = it.getAsFile();
+        if (f) imgs.push(f);
+      }
     }
-  }
-  renderBatchQueue();
-}
+    if (!imgs.length) return;
+    if (!studio.open) openStudioTool("upscale", true);
+    if (studio.tool === "convert") addBatchFiles(imgs);
+    else loadSingleImageFile(imgs[0]);
+    toast("已从剪贴板载入图片");
+  });
 
-async function loadBatchSampleItems() {
-  const c1 = createDemoSpecimenCanvas("upscale");
-  const c2 = createDemoSpecimenCanvas("moire");
-  const b1 = await canvasToBlob(c1, "image/png");
-  const b2 = await canvasToBlob(c2, "image/png");
-  const f1 = new File([b1], "brand-banner-poster.png", { type: "image/png" });
-  const f2 = new File([b2], "product-showcase-card.png", { type: "image/png" });
-  await addFilesToBatch([f1, f2]);
-  showToast("已载入 2 张示例图片，可切换右侧 WebP / PNG / JPG / ICO 对比体积");
-}
-
-async function downloadAllBatch() {
-  if (!state.batchItems.length) return;
-  if (state.batchItems.length === 1) {
-    const only = state.batchItems[0];
-    triggerDownload(only.outBlob, only.outName);
-    return;
-  }
-
-  const usedNames = new Map();
-  const zipEntries = [];
-  for (const item of state.batchItems) {
-    if (!item.outBlob) continue;
-    let finalName = item.outName;
-    if (usedNames.has(finalName)) {
-      const idx = usedNames.get(finalName) + 1;
-      usedNames.set(finalName, idx);
-      finalName = `${baseNameWithoutExt(item.outName)}-${idx}.${item.outExt}`;
-    } else {
-      usedNames.set(finalName, 1);
-    }
-    const bytes = new Uint8Array(await item.outBlob.arrayBuffer());
-    zipEntries.push({ name: finalName, data: bytes });
-  }
-
-  const zipBytes = encodeStoredZip(zipEntries);
-  triggerDownload(zipBytes, `pixeldesk-${state.batchFormat}-batch.zip`, "application/zip");
-  showToast(`已打包下载 ${zipEntries.length} 个文件 (${formatBytes(zipBytes.byteLength)})`);
-}
-
-/* ==========================================================================
-   Split-Curtain Pointer/Keyboard & 2.5x Pixel Inspection Loupe
-   ========================================================================== */
-function bindStageInteractions() {
-  const stack = $("canvasStack");
-  const handle = $("splitHandle");
-  const loupe = $("loupeCanvas");
+  // Split curtain & 2.5x loupe
+  const stack = $("#canvasStack");
+  const handle = $("#splitHandle");
+  const loupe = $("#loupeCanvas");
   let dragging = false;
-
-  const updateFromClientX = (clientX) => {
+  const moveSplit = (clientX) => {
     const rect = stack.getBoundingClientRect();
-    if (!rect.width) return;
-    updateSplitUI((clientX - rect.left) / rect.width);
+    if (rect.width) updateSplitUI((clientX - rect.left) / rect.width);
   };
-
   handle.addEventListener("pointerdown", (e) => {
     dragging = true;
     handle.setPointerCapture(e.pointerId);
-    updateFromClientX(e.clientX);
+    moveSplit(e.clientX);
   });
-
   handle.addEventListener("pointermove", (e) => {
-    if (dragging) updateFromClientX(e.clientX);
+    if (dragging) moveSplit(e.clientX);
   });
-
   handle.addEventListener("pointerup", () => {
     dragging = false;
   });
 
-  handle.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      updateSplitUI(state.splitRatio - 0.05);
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault();
-      updateSplitUI(state.splitRatio + 0.05);
-    }
+  $("#toggleSplitBtn").addEventListener("click", () => {
+    studio.splitEnabled = !studio.splitEnabled;
+    $("#toggleSplitBtn").classList.toggle("on", studio.splitEnabled);
+    updateSplitUI(studio.splitRatio);
+  });
+  $("#toggleLoupeBtn").addEventListener("click", () => {
+    studio.loupeEnabled = !studio.loupeEnabled;
+    $("#toggleLoupeBtn").classList.toggle("on", studio.loupeEnabled);
+    if (!studio.loupeEnabled) loupe.hidden = true;
   });
 
-  // 2.5x Pixel Loupe
   stack.addEventListener("pointermove", (e) => {
-    if (!state.loupeEnabled || !state.resultCanvas) {
+    if (!studio.loupeEnabled || !studio.resultCanvas) {
       loupe.hidden = true;
       return;
     }
     const rect = stack.getBoundingClientRect();
-    const relX = (e.clientX - rect.left) / rect.width;
-    const relY = (e.clientY - rect.top) / rect.height;
-    if (relX < 0 || relX > 1 || relY < 0 || relY > 1) {
+    const rx = (e.clientX - rect.left) / rect.width;
+    const ry = (e.clientY - rect.top) / rect.height;
+    if (rx < 0 || rx > 1 || ry < 0 || ry > 1) {
       loupe.hidden = true;
       return;
     }
-
     loupe.hidden = false;
-    const size = 176;
-    const zoom = 2.5;
-    loupe.style.left = `${Math.min(rect.width - size / 2, Math.max(-size / 2, e.clientX - rect.left - size / 2))}px`;
-    loupe.style.top = `${Math.min(rect.height - size / 2, Math.max(-size / 2, e.clientY - rect.top - size / 2))}px`;
-
+    const sz = 168;
+    loupe.style.left = `${e.clientX - rect.left - sz / 2}px`;
+    loupe.style.top = `${e.clientY - rect.top - sz / 2}px`;
     const lCtx = loupe.getContext("2d");
-    lCtx.clearRect(0, 0, size, size);
-
-    const canvasW = state.resultCanvas.width;
-    const canvasH = state.resultCanvas.height;
-    const sampleW = (size / rect.width) * canvasW / zoom;
-    const sampleH = (size / rect.height) * canvasH / zoom;
-    const sx = relX * canvasW - sampleW / 2;
-    const sy = relY * canvasH - sampleH / 2;
-
-    // Show split inside loupe matching where cursor sits relative to split curtain
+    lCtx.clearRect(0, 0, sz, sz);
+    const cw = studio.resultCanvas.width;
+    const ch = studio.resultCanvas.height;
+    const sw = ((sz / rect.width) * cw) / 2.5;
+    const sh = ((sz / rect.height) * ch) / 2.5;
     lCtx.imageSmoothingEnabled = false;
-    if (state.splitEnabled && relX < state.splitRatio) {
-      lCtx.drawImage($("beforeCanvas"), sx, sy, sampleW, sampleH, 0, 0, size, size);
-    } else {
-      lCtx.drawImage($("afterCanvas"), sx, sy, sampleW, sampleH, 0, 0, size, size);
-    }
-
-    // Subtle crosshair ticks
-    lCtx.strokeStyle = "rgba(216, 67, 36, 0.55)";
-    lCtx.lineWidth = 1;
-    lCtx.beginPath();
-    lCtx.moveTo(size / 2 - 10, size / 2);
-    lCtx.lineTo(size / 2 + 10, size / 2);
-    lCtx.moveTo(size / 2, size / 2 - 10);
-    lCtx.lineTo(size / 2, size / 2 + 10);
-    lCtx.stroke();
+    const targetC = studio.splitEnabled && rx < studio.splitRatio ? $("#beforeCanvas") : $("#afterCanvas");
+    lCtx.drawImage(targetC, rx * cw - sw / 2, ry * ch - sh / 2, sw, sh, 0, 0, sz, sz);
   });
-
   stack.addEventListener("pointerleave", () => {
     loupe.hidden = true;
   });
-}
 
-/* ==========================================================================
-   Design Resource Directory Rendering & Custom Bookmarks
-   ========================================================================== */
-function getAllSites() {
-  return [...state.customSites, ...CURATED_SITES];
-}
-
-function matchesSiteFilter(site) {
-  if (state.activeCategory !== "all" && site.category !== state.activeCategory) {
-    return false;
-  }
-  if (state.favOnly && !state.favorites.has(site.id)) {
-    return false;
-  }
-  if (state.directOnly && !(site.tags || []).includes("国内直连")) {
-    return false;
-  }
-  if (state.searchQuery) {
-    const q = state.searchQuery.toLowerCase();
-    const hay = `${site.name} ${site.desc} ${site.url} ${(site.tags || []).join(" ")}`.toLowerCase();
-    if (!hay.includes(q)) return false;
-  }
-  return true;
-}
-
-function renderCategoryNav() {
-  const nav = $("categoryNav");
-  const allSites = getAllSites();
-  nav.innerHTML = "";
-
-  DIRECTORY_CATEGORIES.forEach((cat) => {
-    const count = cat.id === "all"
-      ? allSites.length + AI_GLOSSARY.length
-      : cat.id === "ai-glossary"
-        ? AI_GLOSSARY.length
-        : allSites.filter((s) => s.category === cat.id).length;
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `cat-tab${state.activeCategory === cat.id ? " is-active" : ""}`;
-    btn.innerHTML = `<span>${cat.name}</span><span class="cat-count">${count}</span>`;
-    btn.addEventListener("click", () => {
-      state.activeCategory = cat.id;
-      renderCategoryNav();
-      renderDirectory();
-      const dirSec = document.querySelector(".directory-section");
-      if (dirSec && cat.id !== "all") {
-        dirSec.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-      const sb = $("sidebar");
-      if (sb.classList.contains("is-open")) {
-        sb.classList.remove("is-open");
-        $("sidebarBackdrop").hidden = true;
-      }
-    });
-    nav.appendChild(btn);
-  });
-
-  // Populate category select in Add Custom Site dialog
-  const sel = $("siteCategorySelect");
-  if (!sel.options.length) {
-    DIRECTORY_CATEGORIES.filter((c) => c.id !== "all" && c.id !== "ai-glossary").forEach((cat) => {
-      const opt = document.createElement("option");
-      opt.value = cat.id;
-      opt.textContent = cat.name;
-      sel.appendChild(opt);
-    });
-  }
-}
-
-function createSiteCardElement(site) {
-  const article = document.createElement("article");
-  article.className = "site-entry";
-
-  const domain = getDomain(site.url);
-  const specimenMark = getStudioSpecimenMark(site);
-  const brandColor = getSiteBrandColor(site);
-  const isFav = state.favorites.has(site.id);
-
-  article.innerHTML = `
-    <div>
-      <div class="site-entry-top">
-        <div class="site-favicon-box" style="background-color:${brandColor}">
-          <img class="is-pending" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
-          <span class="favicon-mark">${specimenMark}</span>
-        </div>
-        <a class="site-main-link" href="${site.url}" target="_blank" rel="noopener noreferrer">
-          <span class="site-name"></span>
-          <div class="site-tags"></div>
-        </a>
-        <div class="site-actions-top">
-          ${site.isCustom ? `
-            <button type="button" class="delete-custom-btn" title="删除自定义站点" aria-label="删除自定义站点">
-              <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-                <polyline points="3 6 5 6 21 6"></polyline>
-                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-              </svg>
-            </button>
-          ` : ""}
-          <button type="button" class="star-btn${isFav ? " is-fav" : ""}" title="${isFav ? "取消收藏" : "收藏站点"}" aria-label="${isFav ? "取消收藏" : "收藏站点"}">
-            <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-            </svg>
-          </button>
-        </div>
-      </div>
-      <p class="site-desc"></p>
-    </div>
-    <div class="site-entry-foot">
-      <span class="site-domain"></span>
-    </div>
-  `;
-
-  article.querySelector(".site-name").textContent = site.name;
-  article.querySelector(".site-desc").textContent = site.desc || domain;
-  article.querySelector(".site-domain").textContent = domain;
-
-  attachMultiSourceFavicon(
-    article.querySelector(".site-favicon-box"),
-    article.querySelector("img"),
-    article.querySelector(".favicon-mark"),
-    domain
-  );
-
-  const tagsWrap = article.querySelector(".site-tags");
-  if (site.isCustom) {
-    const badge = document.createElement("span");
-    badge.className = "site-tag tag-custom";
-    badge.textContent = "自建";
-    tagsWrap.appendChild(badge);
-  }
-  (site.tags || []).slice(0, 3).forEach((t) => {
-    const span = document.createElement("span");
-    span.className = `site-tag${t === "国内直连" ? " tag-direct" : ""}`;
-    span.textContent = t;
-    tagsWrap.appendChild(span);
-  });
-
-  article.querySelector(".star-btn").addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (state.favorites.has(site.id)) {
-      state.favorites.delete(site.id);
-    } else {
-      state.favorites.add(site.id);
-    }
-    saveFavorites();
-    renderDirectory();
-  });
-
-  const delBtn = article.querySelector(".delete-custom-btn");
-  if (delBtn) {
-    delBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      state.customSites = state.customSites.filter((x) => x.id !== site.id);
-      state.favorites.delete(site.id);
-      saveCustomSites();
-      saveFavorites();
-      renderCategoryNav();
-      renderDirectory();
-      showToast(`已移除站点「${site.name}」`);
-    });
-  }
-
-  return article;
-}
-
-function matchesGlossaryFilter(entry) {
-  if (state.activeCategory !== "all" && state.activeCategory !== "ai-glossary") {
-    return false;
-  }
-  if (state.favOnly || state.directOnly) {
-    return state.activeCategory === "ai-glossary" && !state.favOnly && !state.directOnly;
-  }
-  if (state.searchQuery) {
-    const q = state.searchQuery.toLowerCase();
-    const hay = `${entry.term} ${entry.zh} ${entry.group} ${entry.desc} ${entry.tip}`.toLowerCase();
-    return hay.includes(q);
-  }
-  return true;
-}
-
-function createGlossaryCardElement(entry) {
-  const card = document.createElement("article");
-  card.className = "glossary-card";
-  card.id = entry.id;
-  card.innerHTML = `
-    <div>
-      <div class="glossary-head">
-        <span class="glossary-term"></span>
-        <span class="glossary-group"></span>
-      </div>
-      <div class="glossary-zh"></div>
-      <p class="glossary-desc"></p>
-    </div>
-    <p class="glossary-tip"></p>
-  `;
-  card.querySelector(".glossary-term").textContent = entry.term;
-  card.querySelector(".glossary-group").textContent = entry.group;
-  card.querySelector(".glossary-zh").textContent = entry.zh;
-  card.querySelector(".glossary-desc").textContent = entry.desc;
-  card.querySelector(".glossary-tip").textContent = entry.tip;
-  return card;
-}
-
-function renderDirectory() {
-  const container = $("directoryContainer");
-  const allSites = getAllSites();
-  const filteredSites = allSites.filter(matchesSiteFilter);
-  const filteredGlossary = AI_GLOSSARY.filter(matchesGlossaryFilter);
-  const totalMatches = filteredSites.length + filteredGlossary.length;
-
-  $("directoryTotalCount").textContent = `${totalMatches}`;
-  $("favCountBadge").textContent = String(state.favorites.size);
-  $("filterFavOnly").classList.toggle("is-active", state.favOnly);
-  $("filterFavOnly").setAttribute("aria-pressed", String(state.favOnly));
-  $("filterDirectOnly").classList.toggle("is-active", state.directOnly);
-  $("filterDirectOnly").setAttribute("aria-pressed", String(state.directOnly));
-
-  container.innerHTML = "";
-  $("directoryEmptyState").hidden = totalMatches > 0;
-
-  if (!totalMatches) return;
-
-  const groupsToRender = state.activeCategory === "all"
-    ? DIRECTORY_CATEGORIES.filter((c) => c.id !== "all")
-    : DIRECTORY_CATEGORIES.filter((c) => c.id === state.activeCategory);
-
-  groupsToRender.forEach((cat) => {
-    if (cat.id === "ai-glossary") {
-      if (!filteredGlossary.length) return;
-      const section = document.createElement("div");
-      section.className = "cat-group";
-      section.id = "section-ai-glossary";
-
-      const header = document.createElement("div");
-      header.className = "cat-group-header";
-      header.innerHTML = `
-        <h3 class="cat-group-title">${cat.name}</h3>
-        <span class="cat-group-line" aria-hidden="true"></span>
-        <span class="cat-group-meta">${String(filteredGlossary.length).padStart(2, "0")}</span>
-      `;
-
-      const grid = document.createElement("div");
-      grid.className = "glossary-grid";
-      filteredGlossary.forEach((entry) => grid.appendChild(createGlossaryCardElement(entry)));
-
-      section.appendChild(header);
-      section.appendChild(grid);
-      container.appendChild(section);
-      return;
-    }
-
-    const items = filteredSites.filter((s) => s.category === cat.id);
-    if (!items.length) return;
-
-    const section = document.createElement("div");
-    section.className = "cat-group";
-
-    const header = document.createElement("div");
-    header.className = "cat-group-header";
-    header.innerHTML = `
-      <h3 class="cat-group-title">${cat.name}</h3>
-      <span class="cat-group-line" aria-hidden="true"></span>
-      <span class="cat-group-meta">${String(items.length).padStart(2, "0")}</span>
-    `;
-
-    const grid = document.createElement("div");
-    grid.className = "site-ledger";
-    items.forEach((site) => grid.appendChild(createSiteCardElement(site)));
-
-    section.appendChild(header);
-    section.appendChild(grid);
-    container.appendChild(section);
-  });
-}
-
-/* ==========================================================================
-   Instant Search Dropdown (Tools + Sites + AI Glossary)
-   ========================================================================== */
-const BUILTIN_TOOLS = [
-  { id: "upscale", name: "高清放大", sub: "2×/3×/4× 边缘锐化重采样 · 分屏对比与放大镜", keywords: "高清放大 超分 锐化 upscale 放大 清晰", badge: "置顶工具" },
-  { id: "moire", name: "清除摩尔纹", sub: "手机拍屏幕彩纹消除与印刷扫描网点抑制", keywords: "清除摩尔纹 去摩尔纹 摩尔纹 屏摄 彩纹 网点 moire", badge: "置顶工具" },
-  { id: "convert", name: "格式转换", sub: "WebP / PNG / JPG / ICO / BMP 批量本地转换打包", keywords: "格式转换 转换 webp png jpg ico bmp zip 批量 压缩", badge: "置顶工具" }
-];
-
-let searchFocusIndex = -1;
-let searchResultActions = [];
-
-function closeSearchDropdown() {
-  $("searchDropdown").hidden = true;
-  $("globalSearch").setAttribute("aria-expanded", "false");
-  searchFocusIndex = -1;
-}
-
-function renderSearchDropdown() {
-  const q = state.searchQuery.trim().toLowerCase();
-  const dropdown = $("searchDropdown");
-  $("clearSearchBtn").hidden = !q;
-
-  if (!q) {
-    closeSearchDropdown();
-    return;
-  }
-
-  const matchedTools = BUILTIN_TOOLS.filter((t) =>
-    `${t.name} ${t.sub} ${t.keywords}`.toLowerCase().includes(q)
-  );
-  const matchedSites = getAllSites().filter((s) =>
-    `${s.name} ${s.desc} ${s.url} ${(s.tags || []).join(" ")}`.toLowerCase().includes(q)
-  ).slice(0, 8);
-  const matchedTerms = AI_GLOSSARY.filter((g) =>
-    `${g.term} ${g.zh} ${g.group} ${g.desc} ${g.tip}`.toLowerCase().includes(q)
-  ).slice(0, 6);
-
-  dropdown.innerHTML = "";
-  searchResultActions = [];
-  searchFocusIndex = -1;
-
-  if (!matchedTools.length && !matchedSites.length && !matchedTerms.length) {
-    dropdown.innerHTML = `<div class="search-empty-row">未找到与「${state.searchQuery}」相关的工具、网站或 AI 名词</div>`;
-    dropdown.hidden = false;
-    $("globalSearch").setAttribute("aria-expanded", "true");
-    return;
-  }
-
-  const addGroup = (title, countText) => {
-    const g = document.createElement("div");
-    g.className = "search-group-title";
-    g.innerHTML = `<span>${title}</span><span>${countText}</span>`;
-    dropdown.appendChild(g);
-  };
-
-  if (matchedTools.length) {
-    addGroup("常用图像工作台", `${matchedTools.length}`);
-    matchedTools.forEach((tool) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "search-result-item";
-      btn.setAttribute("role", "option");
-      btn.innerHTML = `
-        <span class="search-result-icon" style="background-color:#3B6EF6">工</span>
-        <div class="search-result-body">
-          <div class="search-result-name"></div>
-          <div class="search-result-sub"></div>
-        </div>
-        <span class="search-result-badge">${tool.badge}</span>
-      `;
-      btn.querySelector(".search-result-name").textContent = tool.name;
-      btn.querySelector(".search-result-sub").textContent = tool.sub;
-      const run = () => {
-        switchTool(tool.id);
-        closeSearchDropdown();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      };
-      btn.addEventListener("click", run);
-      dropdown.appendChild(btn);
-      searchResultActions.push({ el: btn, run });
-    });
-  }
-
-  if (matchedSites.length) {
-    addGroup("精选设计网站", `${matchedSites.length}`);
-    matchedSites.forEach((site) => {
-      const domain = getDomain(site.url);
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "search-result-item";
-      btn.setAttribute("role", "option");
-      btn.innerHTML = `
-        <span class="search-result-icon" style="background-color:${getSiteBrandColor(site)}">
-          <img class="is-pending" alt="" referrerpolicy="no-referrer" />
-          <span class="favicon-mark">${getStudioSpecimenMark(site)}</span>
-        </span>
-        <div class="search-result-body">
-          <div class="search-result-name"></div>
-          <div class="search-result-sub"></div>
-        </div>
-        <span class="search-result-badge">${domain}</span>
-      `;
-      btn.querySelector(".search-result-name").textContent = site.name;
-      btn.querySelector(".search-result-sub").textContent = site.desc || domain;
-      attachMultiSourceFavicon(
-        btn.querySelector(".search-result-icon"),
-        btn.querySelector("img"),
-        btn.querySelector(".favicon-mark"),
-        domain
-      );
-      const run = () => {
-        window.open(site.url, "_blank", "noopener,noreferrer");
-        closeSearchDropdown();
-      };
-      btn.addEventListener("click", run);
-      dropdown.appendChild(btn);
-      searchResultActions.push({ el: btn, run });
-    });
-  }
-
-  if (matchedTerms.length) {
-    addGroup("AI 名词解释", `${matchedTerms.length}`);
-    matchedTerms.forEach((term) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "search-result-item";
-      btn.setAttribute("role", "option");
-      btn.innerHTML = `
-        <span class="search-result-icon" style="background-color:#137A56">AI</span>
-        <div class="search-result-body">
-          <div class="search-result-name"></div>
-          <div class="search-result-sub"></div>
-        </div>
-        <span class="search-result-badge">${term.group}</span>
-      `;
-      btn.querySelector(".search-result-name").textContent = `${term.term} · ${term.zh}`;
-      btn.querySelector(".search-result-sub").textContent = term.desc;
-      const run = () => {
-        state.activeCategory = "ai-glossary";
-        state.searchQuery = "";
-        $("globalSearch").value = "";
-        $("clearSearchBtn").hidden = true;
-        closeSearchDropdown();
-        renderCategoryNav();
-        renderDirectory();
-        requestAnimationFrame(() => {
-          const target = $(term.id);
-          if (target) {
-            target.scrollIntoView({ behavior: "smooth", block: "center" });
-            target.classList.add("is-highlighted");
-            setTimeout(() => target.classList.remove("is-highlighted"), 2000);
-          }
-        });
-      };
-      btn.addEventListener("click", run);
-      dropdown.appendChild(btn);
-      searchResultActions.push({ el: btn, run });
-    });
-  }
-
-  dropdown.hidden = false;
-  $("globalSearch").setAttribute("aria-expanded", "true");
-}
-
-/* ==========================================================================
-   Event Wiring
-   ========================================================================== */
-function initEvents() {
-  // Theme toggle
-  $("themeToggleBtn").addEventListener("click", () => {
-    const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-    const next = cur === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
-    try {
-      localStorage.setItem(STORAGE_KEYS.theme, next);
-    } catch {}
-  });
-
-  // Sidebar mobile drawer & tool jump links
-  const sidebarEl = $("sidebar");
-  const backdropEl = $("sidebarBackdrop");
-  const closeSidebar = () => {
-    sidebarEl.classList.remove("is-open");
-    backdropEl.hidden = true;
-  };
-  $("openSidebarBtn").addEventListener("click", () => {
-    sidebarEl.classList.add("is-open");
-    backdropEl.hidden = false;
-  });
-  $("closeSidebarBtn").addEventListener("click", closeSidebar);
-  backdropEl.addEventListener("click", closeSidebar);
-
-  document.querySelectorAll("[data-jump-tool]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      switchTool(btn.dataset.jumpTool);
-      closeSidebar();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-  });
-
-  // Top 3 Tool Tabs (with ArrowLeft / ArrowRight roving keyboard focus)
-  const toolTabs = [...document.querySelectorAll(".tool-tab")];
-  toolTabs.forEach((btn, idx) => {
-    btn.addEventListener("click", () => switchTool(btn.dataset.tool));
-    btn.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-      e.preventDefault();
-      const dir = e.key === "ArrowRight" ? 1 : -1;
-      const nextBtn = toolTabs[(idx + dir + toolTabs.length) % toolTabs.length];
-      nextBtn.focus();
-      switchTool(nextBtn.dataset.tool);
-    });
-  });
-
-  // Single image dropzone & buttons
-  const singleDrop = $("emptyDropzone");
-  $("pickSingleBtn").addEventListener("click", (e) => {
-    e.stopPropagation();
-    $("fileInputSingle").click();
-  });
-  $("loadSampleBtn").addEventListener("click", (e) => {
-    e.stopPropagation();
-    loadSingleDemo();
-  });
-  singleDrop.addEventListener("click", () => $("fileInputSingle").click());
-  singleDrop.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      $("fileInputSingle").click();
-    }
-  });
-
-  $("replaceImageBtn").addEventListener("click", () => $("fileInputSingle").click());
-  $("fileInputSingle").addEventListener("change", (e) => {
-    if (e.target.files?.[0]) loadSingleFile(e.target.files[0]);
-    e.target.value = "";
-  });
-
-  // Drag-and-drop on whole workbench stage
-  const stageCol = document.querySelector(".stage-column");
-  stageCol.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    singleDrop.classList.add("is-dragover");
-    $("batchDropzone").classList.add("is-dragover");
-  });
-  stageCol.addEventListener("dragleave", () => {
-    singleDrop.classList.remove("is-dragover");
-    $("batchDropzone").classList.remove("is-dragover");
-  });
-  stageCol.addEventListener("drop", (e) => {
-    e.preventDefault();
-    singleDrop.classList.remove("is-dragover");
-    $("batchDropzone").classList.remove("is-dragover");
-    const files = e.dataTransfer?.files;
-    if (!files?.length) return;
-    if (state.activeTool === "convert") {
-      addFilesToBatch(files);
-    } else {
-      loadSingleFile(files[0]);
-    }
-  });
-
-  // Global clipboard image paste (Ctrl/Cmd + V)
-  window.addEventListener("paste", (e) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    const imgFiles = [];
-    for (const item of items) {
-      if (item.type.startsWith("image/")) {
-        const f = item.getAsFile();
-        if (f) imgFiles.push(f);
-      }
-    }
-    if (!imgFiles.length) return;
-    if (state.activeTool === "convert") {
-      addFilesToBatch(imgFiles);
-    } else {
-      loadSingleFile(imgFiles[0]);
-    }
-    showToast("已从剪贴板载入图片");
-  });
-
-  // Split & Loupe toggles
-  $("toggleSplitBtn").addEventListener("click", () => {
-    state.splitEnabled = !state.splitEnabled;
-    $("toggleSplitBtn").classList.toggle("is-active", state.splitEnabled);
-    $("toggleSplitBtn").setAttribute("aria-pressed", String(state.splitEnabled));
-    updateSplitUI(state.splitRatio);
-  });
-
-  $("toggleLoupeBtn").addEventListener("click", () => {
-    state.loupeEnabled = !state.loupeEnabled;
-    $("toggleLoupeBtn").classList.toggle("is-active", state.loupeEnabled);
-    $("toggleLoupeBtn").setAttribute("aria-pressed", String(state.loupeEnabled));
-    if (!state.loupeEnabled) $("loupeCanvas").hidden = true;
-  });
-
-  // Upscale controls
-  const scaleBtns = [...document.querySelectorAll("[data-scale]")];
-  scaleBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.upscaleScale = Number(btn.dataset.scale);
-      syncRadioGroup(scaleBtns, btn);
+  // Upscale & Moire parameter bindings
+  document.querySelectorAll("[data-scale]").forEach((b) => {
+    b.addEventListener("click", () => {
+      studio.scale = Number(b.dataset.scale);
+      document.querySelectorAll("[data-scale]").forEach((x) => x.classList.toggle("on", x === b));
       scheduleSingleProcess();
     });
   });
 
-  const upscalePresetBtns = [...document.querySelectorAll("[data-upscale-preset]")];
-  upscalePresetBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const pKey = btn.dataset.upscalePreset;
-      state.upscalePreset = pKey;
-      syncRadioGroup(upscalePresetBtns, btn);
-      const p = UPSCALE_PRESETS[pKey];
-      $("upscaleSharpness").value = p.sharpness;
-      $("upscaleDenoise").value = p.denoise;
-      $("upscaleClarity").value = p.clarity;
-      $("valUpscaleSharpness").textContent = `${p.sharpness}%`;
-      $("valUpscaleDenoise").textContent = `${p.denoise}%`;
-      $("valUpscaleClarity").textContent = `${p.clarity}%`;
+  document.querySelectorAll("[data-upscale-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      studio.upscalePreset = b.dataset.upscalePreset;
+      document.querySelectorAll("[data-upscale-preset]").forEach((x) => x.classList.toggle("on", x === b));
+      const p = UPSCALE_PRESETS[studio.upscalePreset];
+      $("#upscaleSharpness").value = p.sharpness;
+      $("#upscaleDenoise").value = p.denoise;
+      $("#upscaleClarity").value = p.clarity;
+      $("#valUpscaleSharpness").textContent = `${p.sharpness}%`;
+      $("#valUpscaleDenoise").textContent = `${p.denoise}%`;
+      $("#valUpscaleClarity").textContent = `${p.clarity}%`;
       scheduleSingleProcess();
     });
   });
@@ -1448,290 +1988,102 @@ function initEvents() {
   [
     ["upscaleSharpness", "valUpscaleSharpness", "%"],
     ["upscaleDenoise", "valUpscaleDenoise", "%"],
-    ["upscaleClarity", "valUpscaleClarity", "%"]
-  ].forEach(([inputId, outId, unit]) => {
-    $(inputId).addEventListener("input", (e) => {
-      $(outId).textContent = `${e.target.value}${unit}`;
-      scheduleSingleProcess();
-    });
-  });
-
-  $("downloadUpscaleBtn").addEventListener("click", exportCurrentSingleResult);
-
-  // Moiré controls
-  const moirePresetBtns = [...document.querySelectorAll("[data-moire-preset]")];
-  moirePresetBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const pKey = btn.dataset.moirePreset;
-      state.moirePreset = pKey;
-      syncRadioGroup(moirePresetBtns, btn);
-      const p = MOIRE_PRESETS[pKey];
-      $("moireChroma").value = p.chroma;
-      $("moireLuma").value = p.luma;
-      $("moireRadius").value = p.radius;
-      $("moireEdge").value = p.edge;
-      $("valMoireChroma").textContent = `${p.chroma}%`;
-      $("valMoireLuma").textContent = `${p.luma}%`;
-      $("valMoireRadius").textContent = `${p.radius} px`;
-      $("valMoireEdge").textContent = `${p.edge}%`;
-      scheduleSingleProcess();
-    });
-  });
-
-  [
+    ["upscaleClarity", "valUpscaleClarity", "%"],
     ["moireChroma", "valMoireChroma", "%"],
     ["moireLuma", "valMoireLuma", "%"],
     ["moireRadius", "valMoireRadius", " px"],
     ["moireEdge", "valMoireEdge", "%"]
-  ].forEach(([inputId, outId, unit]) => {
-    $(inputId).addEventListener("input", (e) => {
-      $(outId).textContent = `${e.target.value}${unit}`;
+  ].forEach(([inId, outId, u]) => {
+    $(`#${inId}`).addEventListener("input", (e) => {
+      $(`#${outId}`).textContent = `${e.target.value}${u}`;
       scheduleSingleProcess();
     });
   });
 
-  $("downloadMoireBtn").addEventListener("click", exportCurrentSingleResult);
-
-  // Batch Converter controls
-  $("pickBatchBtn").addEventListener("click", (e) => {
-    e.stopPropagation();
-    $("fileInputBatch").click();
-  });
-  $("loadBatchSampleBtn").addEventListener("click", (e) => {
-    e.stopPropagation();
-    loadBatchSampleItems();
-  });
-  $("batchDropzone").addEventListener("click", () => $("fileInputBatch").click());
-  $("fileInputBatch").addEventListener("change", (e) => {
-    if (e.target.files?.length) addFilesToBatch(e.target.files);
-    e.target.value = "";
-  });
-
-  $("clearBatchBtn").addEventListener("click", () => {
-    state.batchItems.forEach((x) => URL.revokeObjectURL(x.thumbUrl));
-    state.batchItems = [];
-    renderBatchQueue();
-  });
-
-  const formatBtns = [...document.querySelectorAll("[data-format]")];
-  formatBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.batchFormat = btn.dataset.format;
-      syncRadioGroup(formatBtns, btn);
-      updateFormatControlVisibility();
-      scheduleBatchReconvert();
+  document.querySelectorAll("[data-moire-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      studio.moirePreset = b.dataset.moirePreset;
+      document.querySelectorAll("[data-moire-preset]").forEach((x) => x.classList.toggle("on", x === b));
+      const p = MOIRE_PRESETS[studio.moirePreset];
+      $("#moireChroma").value = p.chroma;
+      $("#moireLuma").value = p.luma;
+      $("#moireRadius").value = p.radius;
+      $("#moireEdge").value = p.edge;
+      $("#valMoireChroma").textContent = `${p.chroma}%`;
+      $("#valMoireLuma").textContent = `${p.luma}%`;
+      $("#valMoireRadius").textContent = `${p.radius} px`;
+      $("#valMoireEdge").textContent = `${p.edge}%`;
+      scheduleSingleProcess();
     });
   });
 
-  $("convertQuality").addEventListener("input", (e) => {
-    $("valConvertQuality").textContent = `${e.target.value}%`;
-    scheduleBatchReconvert();
+  $("#downloadUpscaleBtn").addEventListener("click", exportSingleResult);
+  $("#downloadMoireBtn").addEventListener("click", exportSingleResult);
+
+  // Batch controls
+  $("#pickBatchBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("#fileInputBatch").click();
   });
-  $("convertMaxDim").addEventListener("change", scheduleBatchReconvert);
-  $("convertIcoSize").addEventListener("change", scheduleBatchReconvert);
-  $("convertBgColor").addEventListener("input", (e) => {
-    $("convertBgHex").textContent = e.target.value.toUpperCase();
-    scheduleBatchReconvert();
-  });
-  $("downloadBatchZipBtn").addEventListener("click", downloadAllBatch);
-
-  // Directory Search, Instant Dropdown & Keyboard Navigation
-  const searchInput = $("globalSearch");
-  searchInput.addEventListener("input", (e) => {
-    state.searchQuery = e.target.value.trim();
-    renderDirectory();
-    renderSearchDropdown();
-  });
-
-  searchInput.addEventListener("focus", () => {
-    if (state.searchQuery) renderSearchDropdown();
-  });
-
-  searchInput.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      closeSearchDropdown();
-      searchInput.blur();
-      return;
-    }
-    if (e.key === "ArrowDown" && searchResultActions.length) {
-      e.preventDefault();
-      searchFocusIndex = (searchFocusIndex + 1) % searchResultActions.length;
-      searchResultActions.forEach((item, idx) => item.el.classList.toggle("is-focused", idx === searchFocusIndex));
-      searchResultActions[searchFocusIndex].el.scrollIntoView({ block: "nearest" });
-      return;
-    }
-    if (e.key === "ArrowUp" && searchResultActions.length) {
-      e.preventDefault();
-      searchFocusIndex = (searchFocusIndex - 1 + searchResultActions.length) % searchResultActions.length;
-      searchResultActions.forEach((item, idx) => item.el.classList.toggle("is-focused", idx === searchFocusIndex));
-      searchResultActions[searchFocusIndex].el.scrollIntoView({ block: "nearest" });
-      return;
-    }
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (searchFocusIndex >= 0 && searchResultActions[searchFocusIndex]) {
-        searchResultActions[searchFocusIndex].run();
-      } else if (searchResultActions.length === 1) {
-        searchResultActions[0].run();
-      } else if (state.searchQuery) {
-        closeSearchDropdown();
-        document.querySelector(".directory-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    }
-  });
-
-  $("clearSearchBtn").addEventListener("click", () => {
-    state.searchQuery = "";
-    searchInput.value = "";
-    closeSearchDropdown();
-    $("clearSearchBtn").hidden = true;
-    renderDirectory();
-    searchInput.focus();
-  });
-
-  document.addEventListener("click", (e) => {
-    if (!e.target.closest(".search-box")) {
-      closeSearchDropdown();
-    }
-  });
-
-  window.addEventListener("keydown", (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-      e.preventDefault();
-      searchInput.focus();
-      searchInput.select();
-      if (state.searchQuery) renderSearchDropdown();
-    }
-  });
-
-  $("filterFavOnly").addEventListener("click", () => {
-    state.favOnly = !state.favOnly;
-    renderDirectory();
-  });
-
-  $("filterDirectOnly").addEventListener("click", () => {
-    state.directOnly = !state.directOnly;
-    renderDirectory();
-  });
-
-  $("resetFiltersBtn").addEventListener("click", () => {
-    state.activeCategory = "all";
-    state.searchQuery = "";
-    state.favOnly = false;
-    state.directOnly = false;
-    $("globalSearch").value = "";
-    $("clearSearchBtn").hidden = true;
-    closeSearchDropdown();
-    renderCategoryNav();
-    renderDirectory();
-  });
-
-  // Add Custom Site Dialog
-  const addDialog = $("addSiteDialog");
-  const openAdd = () => {
-    closeSidebar();
-    addDialog.showModal();
-  };
-  $("openAddSiteBtn").addEventListener("click", openAdd);
-  $("emptyAddSiteBtn").addEventListener("click", openAdd);
-  $("closeAddDialogBtn").addEventListener("click", () => addDialog.close());
-  $("cancelAddDialogBtn").addEventListener("click", () => addDialog.close());
-
-  $("addSiteForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = $("siteNameInput").value.trim();
-    let url = $("siteUrlInput").value.trim();
-    if (!name || !url) return;
-    if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-
-    const tags = $("siteTagsInput").value
-      .split(/[,，]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const newSite = {
-      id: `custom_${Date.now()}`,
-      category: $("siteCategorySelect").value || "quick-tools",
-      name,
-      url,
-      desc: $("siteDescInput").value.trim() || getDomain(url),
-      tags,
-      isCustom: true
-    };
-
-    state.customSites.unshift(newSite);
-    saveCustomSites();
-    $("addSiteForm").reset();
-    addDialog.close();
-    renderCategoryNav();
-    renderDirectory();
-    showToast(`已收录「${name}」`);
-  });
-
-  // Backup / Restore JSON Dialog
-  const backupDialog = $("backupDialog");
-  $("exportDataBtn").addEventListener("click", () => {
-    $("backupStatusMsg").textContent = "";
-    backupDialog.showModal();
-  });
-  $("closeBackupDialogBtn").addEventListener("click", () => backupDialog.close());
-
-  $("downloadBackupJsonBtn").addEventListener("click", () => {
-    const payload = {
-      app: "PixelDesk",
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      favorites: [...state.favorites],
-      customSites: state.customSites
-    };
-    const bytes = new TextEncoder().encode(JSON.stringify(payload, null, 2));
-    triggerDownload(bytes, "pixeldesk-bookmarks-backup.json", "application/json");
-    $("backupStatusMsg").textContent = "已导出 JSON 备份文件。";
-  });
-
-  $("triggerImportJsonBtn").addEventListener("click", () => $("importJsonInput").click());
-  $("importJsonInput").addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
+  $("#batchDropzone").addEventListener("click", () => $("#fileInputBatch").click());
+  $("#fileInputBatch").addEventListener("change", (e) => {
+    if (e.target.files?.length) addBatchFiles(e.target.files);
     e.target.value = "";
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
-      if (Array.isArray(parsed.favorites)) {
-        parsed.favorites.forEach((id) => state.favorites.add(String(id)));
-        saveFavorites();
-      }
-      if (Array.isArray(parsed.customSites)) {
-        const existingUrls = new Set(state.customSites.map((s) => s.url));
-        parsed.customSites.forEach((s) => {
-          if (s && s.name && s.url && !existingUrls.has(s.url)) {
-            state.customSites.push({ ...s, isCustom: true });
-          }
-        });
-        saveCustomSites();
-      }
-      renderCategoryNav();
-      renderDirectory();
-      $("backupStatusMsg").textContent = "备份恢复成功，已合并收藏与自定义站点。";
-    } catch {
-      $("backupStatusMsg").textContent = "JSON 文件格式无效，请检查备份文件。";
+  });
+  $("#loadBatchSampleBtn").addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const b1 = await canvasToBlob(createDemoSpecimenCanvas("upscale"), "image/png");
+    const b2 = await canvasToBlob(createDemoSpecimenCanvas("moire"), "image/png");
+    await addBatchFiles([
+      new File([b1], "poster-sample.png", { type: "image/png" }),
+      new File([b2], "screen-photo-sample.png", { type: "image/png" })
+    ]);
+    toast("已载入 2 张示例图片");
+  });
+  $("#clearBatchBtn").addEventListener("click", () => {
+    studio.batchItems.forEach((x) => URL.revokeObjectURL(x.thumbUrl));
+    studio.batchItems = [];
+    renderBatchList();
+  });
+  document.querySelectorAll("[data-format]").forEach((b) => {
+    b.addEventListener("click", () => {
+      studio.batchFormat = b.dataset.format;
+      document.querySelectorAll("[data-format]").forEach((x) => x.classList.toggle("on", x === b));
+      syncFormatUI();
+      scheduleBatchReconvert();
+    });
+  });
+  $("#convertQuality").addEventListener("input", (e) => {
+    $("#valConvertQuality").textContent = `${e.target.value}%`;
+    scheduleBatchReconvert();
+  });
+  $("#convertMaxDim").addEventListener("change", scheduleBatchReconvert);
+  $("#convertIcoSize").addEventListener("change", scheduleBatchReconvert);
+  $("#convertBgColor").addEventListener("input", scheduleBatchReconvert);
+  $("#downloadBatchZipBtn").addEventListener("click", async () => {
+    if (!studio.batchItems.length) return;
+    if (studio.batchItems.length === 1) {
+      downloadBlob(studio.batchItems[0].outBlob, studio.batchItems[0].outName);
+      return;
     }
+    const entries = [];
+    for (const it of studio.batchItems) {
+      entries.push({ name: it.outName, data: new Uint8Array(await it.outBlob.arrayBuffer()) });
+    }
+    const zip = encodeStoredZip(entries);
+    downloadBlob(zip, `pixeldesk-${studio.batchFormat}-batch.zip`, "application/zip");
+    toast(`已打包下载 ${entries.length} 个文件`);
   });
-
-  // Back to top button
-  window.addEventListener("scroll", () => {
-    $("backToTopBtn").hidden = window.scrollY < 420;
-  }, { passive: true });
-  $("backToTopBtn").addEventListener("click", () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  });
-}
+})();
 
 /* ==========================================================================
-   Bootstrap
+   12. Initial Render Bootstrap
    ========================================================================== */
-loadSavedState();
-updateFormatControlVisibility();
-bindStageInteractions();
-renderCategoryNav();
-renderDirectory();
-initEvents();
+showAllCats();
+syncFormatUI();
+updatePinCount();
+apply();
+prepareCards();
+syncScrollUI();
+navReady = true;
+setNav("all");

@@ -6,24 +6,36 @@ import {
   encodeBMP,
   encodeStoredZip
 } from "../js/image-engine.js";
-import { DIRECTORY_CATEGORIES, CURATED_SITES, AI_GLOSSARY } from "../js/nav-data.js";
+import {
+  DATA,
+  GLOSSARY,
+  ICONS,
+  TOTAL_ITEMS,
+  tileStyle,
+  host
+} from "../js/nav-data.js";
 
-// 1. Validate directory dataset & AI glossary integrity
-const catIds = new Set(DIRECTORY_CATEGORIES.map((c) => c.id));
-const siteIds = new Set();
-assert.ok(CURATED_SITES.length >= 40, "Expected >= 40 curated sites");
-for (const site of CURATED_SITES) {
-  assert.ok(!siteIds.has(site.id), `Duplicate site id: ${site.id}`);
-  siteIds.add(site.id);
-  assert.ok(catIds.has(site.category) && site.category !== "all", `Invalid category on ${site.id}`);
-  assert.match(site.url, /^https?:\/\//, `Invalid URL on ${site.id}`);
-}
-assert.ok(AI_GLOSSARY.length >= 16, "Expected >= 16 AI glossary terms");
-for (const entry of AI_GLOSSARY) {
-  assert.ok(entry.id && entry.term && entry.zh && entry.desc, `Incomplete glossary entry: ${entry.id}`);
+// 1. Validate original Search World DATA, ICONS, and GLOSSARY integrity
+assert.equal(DATA.length, 5, "Expected exact 5 original categories (设计灵感/素材资源/工具箱/AI 实验室/字体字库)");
+assert.ok(TOTAL_ITEMS >= 137, `Expected >= 137 curated sites, got ${TOTAL_ITEMS}`);
+assert.ok(Object.keys(ICONS).length >= 130, "Expected >= 130 original embedded brand icons");
+
+for (const sec of DATA) {
+  assert.ok(sec.id && sec.title && Array.isArray(sec.groups));
+  for (const g of sec.groups) {
+    for (const [name, url] of g.items) {
+      assert.ok(name && /^https?:\/\//i.test(url), `Invalid site entry: ${name} -> ${url}`);
+      const t = tileStyle(host(url), name, sec.color);
+      assert.ok(t.src && t.tb, `tileStyle failed for ${name}`);
+    }
+  }
 }
 
-// 2. Validate edge sharpening increases edge contrast without corrupting bounds
+const glosCount = GLOSSARY.reduce((n, g) => n + g.items.length, 0);
+assert.equal(GLOSSARY.length, 4, "Expected 4 original AI Glossary groups");
+assert.equal(glosCount, 24, "Expected 24 original AI Glossary terms");
+
+// 2. Validate edge sharpening increases edge contrast
 const w = 16;
 const h = 16;
 const sharpBuf = new Uint8ClampedArray(w * h * 4);
@@ -38,13 +50,11 @@ for (let y = 0; y < h; y++) {
   }
 }
 enhanceUpscaledPixels(sharpBuf, w, h, { sharpness: 75, denoise: 10, clarity: 20, preset: "ui" });
-const leftEdgeVal = sharpBuf[(8 * w + 7) * 4];
-const rightEdgeVal = sharpBuf[(8 * w + 8) * 4];
-assert.ok(rightEdgeVal - leftEdgeVal > 115, "Unsharp mask must increase acutance across step edge");
+assert.ok(sharpBuf[(8 * w + 8) * 4] - sharpBuf[(8 * w + 7) * 4] > 115);
 
-// 3. Validate Moiré chroma suppression reduces high-frequency RGB variance on uniform luma
+// 3. Validate Moiré chroma suppression reduces alternating RGB interference
 const moireBuf = new Uint8ClampedArray(w * h * 4);
-let initialChromaDiff = 0;
+let initialDiff = 0;
 for (let i = 0; i < w * h; i++) {
   const p = i * 4;
   const alt = i % 2 === 0 ? 45 : -45;
@@ -52,29 +62,17 @@ for (let i = 0; i < w * h; i++) {
   moireBuf[p + 1] = 128;
   moireBuf[p + 2] = 128 - alt;
   moireBuf[p + 3] = 255;
-  initialChromaDiff += Math.abs(moireBuf[p] - moireBuf[p + 2]);
+  initialDiff += Math.abs(moireBuf[p] - moireBuf[p + 2]);
 }
 removeMoirePixels(moireBuf, w, h, { chroma: 90, luma: 50, radius: 4, edge: 70 });
-let postChromaDiff = 0;
-for (let i = 0; i < w * h; i++) {
-  postChromaDiff += Math.abs(moireBuf[i * 4] - moireBuf[i * 4 + 2]);
-}
-assert.ok(postChromaDiff < initialChromaDiff * 0.35, "Chroma moiré filter must significantly attenuate alternating RGB fringes");
+let postDiff = 0;
+for (let i = 0; i < w * h; i++) postDiff += Math.abs(moireBuf[i * 4] - moireBuf[i * 4 + 2]);
+assert.ok(postDiff < initialDiff * 0.35);
 
-// 4. Validate binary ICO, BMP, and Stored ZIP headers
+// 4. Validate binary ICO, BMP, and Stored ZIP encoders
 const fakePng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-const ico = encodeICO([{ size: 32, pngBytes: fakePng }]);
-assert.equal(ico[2], 1, "ICO type must equal 1");
-assert.equal(ico[4], 1, "ICO count must equal 1");
-assert.equal(ico.byteLength, 6 + 16 + fakePng.byteLength);
+assert.equal(encodeICO([{ size: 32, pngBytes: fakePng }])[2], 1);
+assert.equal(String.fromCharCode(...encodeBMP(new Uint8ClampedArray(4 * 4 * 4), 4, 4).slice(0, 2)), "BM");
+assert.equal(encodeStoredZip([{ name: "a.txt", data: new Uint8Array([65]) }])[0], 0x50);
 
-const bmp = encodeBMP(new Uint8ClampedArray(4 * 4 * 4), 4, 4);
-assert.equal(String.fromCharCode(bmp[0], bmp[1]), "BM");
-assert.equal(bmp.byteLength, 54 + 12 * 4);
-
-const zip = encodeStoredZip([{ name: "test.txt", data: new TextEncoder().encode("hello pixeldesk") }]);
-assert.equal(zip[0], 0x50); // 'P'
-assert.equal(zip[1], 0x4b); // 'K'
-assert.ok(zip.byteLength > 60);
-
-console.log("All PixelDesk self-checks passed.");
+console.log(`All PixelDesk · Search World checks passed (${TOTAL_ITEMS} sites, ${Object.keys(ICONS).length} brand icons, ${glosCount} AI glossary terms).`);

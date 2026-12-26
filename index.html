@@ -1,680 +1,541 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html data-theme="light" lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PixelDesk — 图像预处理工作台与设计导航</title>
-  <meta name="description" content="PixelDesk 像素工坊：纯本地零上传的高清放大、清除摩尔纹、批量格式转换三大设计师常用图像工作台，结合精选设计资源导航。" />
+  <title>PixelDesk · Search World</title>
+  <meta name="description" content="PixelDesk · Search World：置顶高清放大、清除摩尔纹、格式转换三大常用图像工作台，汇聚精选设计灵感、素材资源、AI 实验室与 AI 名词解释。" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="app-layout">
-    <!-- 左侧固定导航栏 (复刻原站侧栏结构 + 底部虚线收录按钮) -->
-    <aside class="sidebar" id="sidebar" aria-label="站点导航与分类">
-      <div class="sidebar-top">
-        <a href="#top" class="brand" aria-label="PixelDesk 首页">
-          <svg class="brand-mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-            <rect width="32" height="32" rx="9" fill="#3B6EF6"/>
-            <rect x="7" y="7" width="11" height="11" rx="2.5" fill="none" stroke="#FFFFFF" stroke-width="2.2"/>
-            <rect x="14" y="14" width="11" height="11" rx="2.5" fill="#FFFFFF"/>
-            <rect x="14" y="14" width="4" height="4" rx="1" fill="#3B6EF6"/>
+  <div aria-hidden="true" id="glow"><i></i><i></i><i></i></div>
+  <a class="skip" href="#content">跳到导航内容</a>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="mark">P/</span>
+        <span class="name">PixelDesk</span>
+        <button aria-label="切换深色 / 浅色模式" class="themebtn" id="themeBtn" title="切换深色 / 浅色模式" type="button">
+          <svg class="sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4.2"/>
+            <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4L17 7M7 17l-1.6 1.6"/>
           </svg>
-          <div class="brand-text">
-            <span class="brand-title">PixelDesk</span>
-            <span class="brand-sub">设计工具台 · 资源导航</span>
-          </div>
-        </a>
-        <button type="button" class="icon-close-btn mobile-close-sidebar" id="closeSidebarBtn" aria-label="关闭侧栏">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
+          <svg class="moon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+            <path d="M20.5 14.4A8.6 8.6 0 1 1 9.6 3.5a7 7 0 0 0 10.9 10.9z"/>
           </svg>
         </button>
       </div>
 
-      <div class="sidebar-scroll">
-        <div class="sidebar-section-label">常用工作台</div>
-        <nav class="sidebar-tools-nav" aria-label="置顶图像工具快捷入口">
-          <button type="button" class="side-nav-item is-tool-active" data-jump-tool="upscale">
-            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-              <polyline points="15 3 21 3 21 9"></polyline>
-              <polyline points="9 21 3 21 3 15"></polyline>
-              <line x1="21" y1="3" x2="14" y2="10"></line>
-              <line x1="3" y1="21" x2="10" y2="14"></line>
-            </svg>
-            <span class="side-nav-text">高清放大</span>
-            <span class="side-pill-tag">2×/4×</span>
-          </button>
-          <button type="button" class="side-nav-item" data-jump-tool="moire">
-            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"></circle>
-              <path d="M3.6 9h16.8M3.6 15h16.8M9 3.6v16.8M15 3.6v16.8"></path>
-            </svg>
-            <span class="side-nav-text">清除摩尔纹</span>
-            <span class="side-pill-tag">去彩纹</span>
-          </button>
-          <button type="button" class="side-nav-item" data-jump-tool="convert">
-            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-              <polyline points="17 1 21 5 17 9"></polyline>
-              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-              <polyline points="7 23 3 19 7 15"></polyline>
-              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-            </svg>
-            <span class="side-nav-text">格式转换</span>
-            <span class="side-pill-tag">批量</span>
-          </button>
-        </nav>
+      <nav class="navlist" id="navlist"></nav>
 
-        <div class="sidebar-section-label">设计资源分类</div>
-        <nav class="category-nav" id="categoryNav" aria-label="设计导航分类切换"></nav>
-      </div>
-
-      <div class="sidebar-footer">
-        <button type="button" class="add-site-dashed" id="openAddSiteBtn">
-          <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
+      <div class="side-foot">
+        <button class="addsite" id="addSiteBtn" title="收录自定义站点" type="button">
+          <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M12 5v14M5 12h14"/>
           </svg>
           <span>收录自定义站点</span>
         </button>
       </div>
     </aside>
 
-    <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+    <main>
+      <!-- 刊头：Search World + 今日简报 -->
+      <div class="heroz">
+        <header class="masthead">
+          <div class="m-row">
+            <div class="m-left">
+              <h1 class="m-title">Search <span>World</span></h1>
+            </div>
+            <button class="briefpill" id="briefPill" title="打开今日简报" type="button">
+              <span aria-hidden="true" class="bp-ico">
+                <svg aria-hidden="true" fill="currentColor" viewBox="0 0 1024 1024">
+                  <path d="M895.957333 1023.914667H128.042667a127.957333 127.957333 0 0 1-127.978667-127.957334V256.042667a96 96 0 0 1 96-96h31.978667V96.064a96 96 0 0 1 96-96h703.893333a96 96 0 0 1 96 96v799.893333a127.957333 127.957333 0 0 1-127.978667 127.957334z m63.978667-927.850667c0-17.664-14.357333-32-32-32H224.042667a32 32 0 0 0-32 32v767.893333a32 32 0 0 1-64 0V224.042667H96.064a32 32 0 0 0-32 32v639.914666a64.064 64.064 0 0 0 63.978667 63.978667h767.914666a64.106667 64.106667 0 0 0 63.978667-63.978667V96.064z m-79.978667 800H623.978667a16 16 0 1 1 0-31.978667h255.978666a16 16 0 1 1 0 31.978667z m0-95.978667H623.978667a16 16 0 0 1 0-32h255.978666a16 16 0 0 1 0 32z m0-96H623.978667a16 16 0 1 1 0-31.978666h255.978666a16 16 0 0 1 0 31.978666z m0-95.978666H272.042667a15.978667 15.978667 0 1 1 0-31.978667h607.914666a16 16 0 1 1 0 31.978667z m0-95.978667H272.042667a16 16 0 1 1 0-32h607.914666a16 16 0 0 1 0 32z m-0.064-95.957333H623.914667a16 16 0 0 1 0-32h255.978666a16 16 0 0 1 0 32z m0-95.978667H623.914667a16 16 0 0 1 0-32h255.978666a16 16 0 0 1 0 32z m0-96H623.914667a16 16 0 1 1 0-32h255.978666a16 16 0 0 1 0 32zM512 416.021333H288.021333a32 32 0 0 1-31.978666-32V160.170667c0-17.664 14.314667-31.978667 31.978666-31.978667H512a32 32 0 0 1 32 31.978667v223.850666a32 32 0 0 1-32 32zM480 192.042667h-159.978667v159.978666H480V192.042667z m-207.957333 480.064H528a16 16 0 0 1 0 31.978666H272.042667a15.978667 15.978667 0 1 1 0-31.978666z m0 95.978666H528a16 16 0 0 1 0 32H272.042667a16 16 0 1 1 0-32z m0 96H528a16 16 0 1 1 0 31.978667H272.042667a15.978667 15.978667 0 1 1 0-31.978667z"/>
+                </svg>
+              </span>
+              <span class="bp-body">
+                <span class="bp-title">今日简报</span>
+                <span class="bp-c" id="bpDate"></span>
+              </span>
+            </button>
+          </div>
+          <div class="m-rule"></div>
+          <div class="lede-row">
+            <p class="lede"><b id="ledeCount">145</b> 个精选入口，灵感与效率之间。</p>
+          </div>
+        </header>
+      </div>
 
-    <!-- 右侧主内容区 -->
-    <div class="main-column">
-      <header class="topbar">
-        <div class="topbar-inner">
-          <button type="button" class="btn-icon-soft mobile-menu-btn" id="openSidebarBtn" aria-label="打开分类侧栏">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <line x1="4" y1="7" x2="20" y2="7"></line>
-              <line x1="4" y1="12" x2="20" y2="12"></line>
-              <line x1="4" y1="17" x2="20" y2="17"></line>
+      <!-- 吸顶搜索栏（带可点击「搜索」按钮 + Ctrl K 命令面板 + Quick Access） -->
+      <div class="toolbar" id="toolbar">
+        <div class="searchwrap">
+          <svg fill="none" height="19" stroke="currentColor" stroke-linecap="round" stroke-width="2" viewBox="0 0 24 24" width="19">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="M20 20l-3.5-3.5"/>
+          </svg>
+          <input autocomplete="off" id="search" placeholder="搜索工具、站点、域名、用途或 AI 名词..." spellcheck="false" type="text" aria-label="搜索工具、站点或 AI 名词" />
+          <button aria-label="清空搜索" class="clearbtn" id="clearBtn" title="清空搜索 (Esc)" type="button">
+            <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.4" viewBox="0 0 24 24">
+              <path d="M6 6l12 12M18 6L6 18"/>
             </svg>
           </button>
-
-          <div class="search-box" role="search">
-            <svg class="icon search-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="11" cy="11" r="7"></circle>
-              <line x1="16.65" y1="16.65" x2="21" y2="21"></line>
+          <span aria-hidden="true" class="kbdhint" id="searchKbd">Ctrl K</span>
+          <button class="searchbtn" id="searchBtn" type="button" title="立即搜索">
+            <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="M20 20l-3.5-3.5"/>
             </svg>
-            <input
-              id="globalSearch"
-              type="search"
-              placeholder="搜索工具、设计网站、域名或 AI 名词解释..."
-              autocomplete="off"
-              aria-label="搜索设计工具、站点或 AI 名词解释"
-              aria-controls="searchDropdown"
-              aria-expanded="false"
-            />
-            <button type="button" class="search-clear-btn" id="clearSearchBtn" aria-label="清空搜索" hidden>
-              <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-            </button>
-            <kbd class="shortcut-key" id="shortcutHint">Ctrl K</kbd>
-            <div class="search-dropdown" id="searchDropdown" role="listbox" aria-label="实时搜索结果" hidden></div>
-          </div>
-
-          <div class="topbar-actions">
-            <button type="button" class="filter-toggle" id="filterFavOnly" aria-pressed="false">
-              <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-              </svg>
-              <span>收藏</span>
-              <span id="favCountBadge" class="mini-count">0</span>
-            </button>
-            <button type="button" class="filter-toggle" id="filterDirectOnly" aria-pressed="false">
-              <span>国内直连</span>
-            </button>
-            <button type="button" class="btn-icon-soft" id="exportDataBtn" title="导出或导入自定义收录与收藏备份" aria-label="备份与恢复">
-              <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-            </button>
-            <button type="button" class="btn-icon-soft" id="themeToggleBtn" aria-label="切换明暗主题" title="切换明暗主题">
-              <svg class="icon icon-sm icon-sun" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="4"></circle>
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
-              </svg>
-              <svg class="icon icon-sm icon-moon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-              </svg>
-            </button>
-          </div>
+            <span>搜索</span>
+          </button>
+          <div class="palette" id="palette"></div>
         </div>
-      </header>
+        <span class="hint" id="resultHint"></span>
+        <div class="qa-row" hidden id="qaRow">
+          <span class="qa-label">Quick Access:</span>
+          <div class="pinrow" hidden id="pinStrip"></div>
+        </div>
+      </div>
 
-      <main id="top" class="page-main">
-        <!-- 置顶三大常用图像工作台 -->
-        <section class="workbench-shell" aria-labelledby="workbenchHeading">
-          <div class="workbench-header">
-            <div class="workbench-title-group">
-              <h1 id="workbenchHeading" class="workbench-heading">常用图像工作台</h1>
-              <span class="privacy-badge">
-                <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                  <polyline points="9 12 11 14 15 10"></polyline>
-                </svg>
-                纯本地处理 · 零上传 · 支持 Ctrl/⌘+V 粘贴
-              </span>
+      <!-- 置顶三大常用工具：高清放大 · 清除摩尔纹 · 格式转换 -->
+      <section class="pdesk-top" id="topToolsSec" aria-label="常用图像工具">
+        <div class="pdesk-head">
+          <h2>常用图像工具</h2>
+          <span class="pen">Quick Studio</span>
+          <span class="pdesk-badge">纯本地处理 · 零上传 · 支持拖入图片或 Ctrl/⌘+V 粘贴</span>
+        </div>
+
+        <div class="pdesk-cards">
+          <button type="button" class="pdesk-card" data-tool="upscale">
+            <div>
+              <div class="pdc-top">
+                <span class="pdc-ico">
+                  <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>
+                    <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+                  </svg>
+                </span>
+                <span class="pdc-titles">
+                  <span class="pdc-name">高清放大</span>
+                  <span class="pdc-tag">2× / 3× / 4× HD UPSCALE</span>
+                </span>
+              </div>
+              <p class="pdc-desc">渐进式重采样与 YCbCr 边缘自适应锐化，支持分屏滑块与 2.5× 放大镜对比，附 Bigjpg / Topaz 直达。</p>
             </div>
-
-            <div class="tool-tabs" role="tablist" aria-label="核心图像工具切换">
-              <button
-                type="button"
-                role="tab"
-                id="tab-upscale"
-                class="tool-tab is-active"
-                aria-selected="true"
-                aria-controls="panel-workbench"
-                data-tool="upscale"
-              >
-                <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-                  <polyline points="15 3 21 3 21 9"></polyline>
-                  <polyline points="9 21 3 21 3 15"></polyline>
-                  <line x1="21" y1="3" x2="14" y2="10"></line>
-                  <line x1="3" y1="21" x2="10" y2="14"></line>
-                </svg>
-                <span class="tab-label">高清放大</span>
-                <span class="tab-desc">2×/4× 重采样锐化</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                id="tab-moire"
-                class="tool-tab"
-                aria-selected="false"
-                aria-controls="panel-workbench"
-                data-tool="moire"
-              >
-                <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9"></circle>
-                  <path d="M3.6 9h16.8M3.6 15h16.8M9 3.6v16.8M15 3.6v16.8"></path>
-                </svg>
-                <span class="tab-label">清除摩尔纹</span>
-                <span class="tab-desc">去屏摄彩纹与网点</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                id="tab-convert"
-                class="tool-tab"
-                aria-selected="false"
-                aria-controls="panel-workbench"
-                data-tool="convert"
-              >
-                <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-                  <polyline points="17 1 21 5 17 9"></polyline>
-                  <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-                  <polyline points="7 23 3 19 7 15"></polyline>
-                  <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-                </svg>
-                <span class="tab-label">格式转换</span>
-                <span class="tab-desc">WebP/PNG/JPG/ICO 批量</span>
-              </button>
+            <div class="pdc-foot">
+              <span>点击打开或拖入图片</span>
+              <span class="pdc-hint">PNG / JPG / WebP</span>
             </div>
+          </button>
+
+          <button type="button" class="pdesk-card" data-tool="moire">
+            <div>
+              <div class="pdc-top">
+                <span class="pdc-ico">
+                  <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="9"/>
+                    <path d="M3.6 9h16.8M3.6 15h16.8M9 3.6v16.8M15 3.6v16.8"/>
+                  </svg>
+                </span>
+                <span class="pdc-titles">
+                  <span class="pdc-name">清除摩尔纹</span>
+                  <span class="pdc-tag">CHROMA &amp; LUMA DESPECKLE</span>
+                </span>
+              </div>
+              <p class="pdc-desc">针对手机翻拍屏幕彩虹纹与印刷品扫描网点纹，消除干涉彩纹并保护文字与轮廓锐度。</p>
+            </div>
+            <div class="pdc-foot">
+              <span>点击打开或拖入图片</span>
+              <span class="pdc-hint">去屏摄彩纹 / 网点</span>
+            </div>
+          </button>
+
+          <button type="button" class="pdesk-card" data-tool="convert">
+            <div>
+              <div class="pdc-top">
+                <span class="pdc-ico">
+                  <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                    <polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+                  </svg>
+                </span>
+                <span class="pdc-titles">
+                  <span class="pdc-name">格式转换</span>
+                  <span class="pdc-tag">BATCH FORMAT &amp; ICO / ZIP</span>
+                </span>
+              </div>
+              <p class="pdc-desc">单张或多张批量本地转换 WebP、PNG、JPG、多尺寸 .ICO 图标与 BMP 位图，支持 ZIP 一键打包。</p>
+            </div>
+            <div class="pdc-foot">
+              <span>点击打开或批量拖入</span>
+              <span class="pdc-hint">WebP / PNG / JPG / ICO</span>
+            </div>
+          </button>
+        </div>
+
+        <!-- 点击或拖入图片后展开的内联图像实操工作台 -->
+        <div class="pdesk-studio" id="pdeskStudio" hidden>
+          <div class="pds-bar">
+            <div class="pds-tabs" role="tablist">
+              <button type="button" class="pds-tab on" data-pds-tab="upscale">高清放大</button>
+              <button type="button" class="pds-tab" data-pds-tab="moire">清除摩尔纹</button>
+              <button type="button" class="pds-tab" data-pds-tab="convert">格式转换</button>
+            </div>
+            <button type="button" class="pds-close" id="pdsCloseBtn">收起工作台 ✕</button>
           </div>
 
-          <div id="panel-workbench" class="workbench-body" role="tabpanel" aria-labelledby="tab-upscale">
-            <!-- 左侧画布检片台 / 批量队列区 -->
-            <div class="stage-column">
+          <div class="pds-body">
+            <div class="pds-stage" id="pdsStage">
               <input type="file" id="fileInputSingle" accept="image/*" hidden />
               <input type="file" id="fileInputBatch" accept="image/*" multiple hidden />
 
-              <!-- 单图对比检片台 -->
-              <div id="singleStageView" class="stage-frame">
-                <div id="emptyDropzone" class="dropzone" tabindex="0" role="button" aria-label="点击或拖拽图片到此处开始处理">
-                  <div class="plate-hud-top" aria-hidden="true">
-                    <span id="plateCodeLabel">LOCAL YCbCr UPSCALER</span>
-                    <span>MAX 7680 × 7680 PX</span>
-                  </div>
-                  <div class="dropzone-inner">
-                    <div class="dropzone-symbol">
-                      <svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true">
-                        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                        <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                        <polyline points="21 15 16 10 5 21"></polyline>
-                      </svg>
-                    </div>
-                    <p class="dropzone-title" id="dropzoneTitle">拖入图片高清放大，或点击选择本地文件</p>
-                    <p class="dropzone-hint">支持 PNG · JPG · WebP · SVG · BMP，也可按 <kbd>Ctrl/⌘ + V</kbd> 粘贴截图</p>
-                    <div class="dropzone-actions">
-                      <button type="button" class="btn btn-primary" id="pickSingleBtn">选择本地图片</button>
-                      <button type="button" class="btn btn-secondary" id="loadSampleBtn">载入示例图实测</button>
-                    </div>
-                  </div>
+              <!-- 单图引导区 -->
+              <div class="pds-drop" id="emptyDropzone">
+                <div class="pds-drop-ico">
+                  <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+                    <rect x="3" y="3" width="18" height="18" rx="2.4"/><circle cx="8.5" cy="8.5" r="1.6"/>
+                    <polyline points="21 15 16 10 5 21"/>
+                  </svg>
                 </div>
-
-                <div id="compareWorkspace" class="compare-workspace" hidden>
-                  <div class="stage-toolbar">
-                    <div class="meta-readout">
-                      <span id="metaFilename" class="meta-filename">sample.png</span>
-                      <span id="metaDimensions" class="meta-dims">800 × 520 → 1600 × 1040</span>
-                    </div>
-                    <div class="stage-controls">
-                      <button type="button" class="chip-toggle is-active" id="toggleSplitBtn" aria-pressed="true">分屏对比</button>
-                      <button type="button" class="chip-toggle" id="toggleLoupeBtn" aria-pressed="false">2.5× 放大镜</button>
-                      <button type="button" class="chip-toggle" id="replaceImageBtn">更换图片</button>
-                    </div>
-                  </div>
-
-                  <div class="canvas-viewport" id="canvasViewport">
-                    <div class="canvas-stack" id="canvasStack">
-                      <canvas id="afterCanvas" class="layer-canvas"></canvas>
-                      <div class="before-clip" id="beforeClip">
-                        <canvas id="beforeCanvas" class="layer-canvas"></canvas>
-                      </div>
-
-                      <div class="split-tag split-tag-before" id="tagBefore">原图</div>
-                      <div class="split-tag split-tag-after" id="tagAfter">处理后</div>
-
-                      <div
-                        class="split-handle"
-                        id="splitHandle"
-                        role="slider"
-                        tabindex="0"
-                        aria-label="左右拖动对比原图与处理结果"
-                        aria-valuemin="0"
-                        aria-valuemax="100"
-                        aria-valuenow="50"
-                      >
-                        <div class="split-line"></div>
-                        <div class="split-knob">
-                          <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-                            <polyline points="15 18 9 12 15 6"></polyline>
-                          </svg>
-                          <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
-                            <polyline points="9 18 15 12 9 6"></polyline>
-                          </svg>
-                        </div>
-                      </div>
-
-                      <canvas id="loupeCanvas" class="loupe-canvas" width="176" height="176" hidden></canvas>
-                    </div>
-
-                    <div class="processing-pill" id="processingPill" hidden>
-                      <span class="pulse-dot"></span>
-                      <span id="processingText">正在重采样与边缘锐化...</span>
-                    </div>
-                  </div>
+                <p class="pds-drop-title" id="dropzoneTitle">拖入需要高清放大的图片，或点击选择文件</p>
+                <p class="pds-drop-sub">支持 PNG · JPG · WebP · SVG · BMP，也可直接按 Ctrl/⌘ + V 粘贴截图</p>
+                <div class="pds-btns">
+                  <button type="button" class="pds-btn-pri" id="pickSingleBtn">选择本地图片</button>
+                  <button type="button" class="pds-btn-sec" id="loadSampleBtn">载入示例图实测</button>
                 </div>
               </div>
 
-              <!-- 多图批量格式转换列表台 -->
-              <div id="batchStageView" class="stage-frame" hidden>
-                <div id="batchDropzone" class="dropzone dropzone-compact" tabindex="0" role="button" aria-label="点击或拖拽多张图片进行批量格式转换">
-                  <div class="dropzone-compact-row">
-                    <div class="dropzone-compact-info">
-                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                        <polyline points="17 8 12 3 7 8"></polyline>
-                        <line x1="12" y1="3" x2="12" y2="15"></line>
-                      </svg>
-                      <div>
-                        <p class="dropzone-title-sm">拖入单张或多张图片批量转换格式（支持粘贴截图）</p>
-                        <p class="dropzone-hint-sm">支持 PNG / JPG / WebP / SVG / GIF / BMP 输入，支持真 .ICO 图标与 ZIP 打包</p>
-                      </div>
-                    </div>
-                    <div class="dropzone-compact-btns">
-                      <button type="button" class="btn btn-primary btn-sm" id="pickBatchBtn">添加图片</button>
-                      <button type="button" class="btn btn-secondary btn-sm" id="loadBatchSampleBtn">载入示例队列</button>
-                    </div>
+              <!-- 单图分屏对比台 -->
+              <div class="pds-compare" id="compareWorkspace" hidden>
+                <div class="pds-toolbar">
+                  <div>
+                    <strong id="metaFilename">sample.png</strong>
+                    <span class="pds-dims" id="metaDimensions">420 × 276 → 840 × 552</span>
+                  </div>
+                  <div class="pds-btns">
+                    <button type="button" class="pds-chip on" id="toggleSplitBtn">分屏对比</button>
+                    <button type="button" class="pds-chip" id="toggleLoupeBtn">2.5× 放大镜</button>
+                    <button type="button" class="pds-chip" id="replaceImageBtn">更换图片</button>
                   </div>
                 </div>
 
-                <div class="batch-queue-wrap" id="batchQueueWrap">
-                  <div class="batch-queue-header" id="batchQueueHeader" hidden>
-                    <span id="batchSummaryText" class="batch-summary">已载入 0 张图片</span>
-                    <button type="button" class="text-btn" id="clearBatchBtn">清空列表</button>
+                <div class="pds-viewport">
+                  <div class="pds-stack" id="canvasStack">
+                    <canvas id="afterCanvas" class="pds-canvas"></canvas>
+                    <div class="pds-before-clip" id="beforeClip">
+                      <canvas id="beforeCanvas" class="pds-canvas"></canvas>
+                    </div>
+                    <span class="pds-tag pds-tag-l" id="tagBefore">原图</span>
+                    <span class="pds-tag pds-tag-r" id="tagAfter">处理后</span>
+                    <div class="pds-handle" id="splitHandle" role="slider" tabindex="0" aria-label="拖动对比原图与结果" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+                      <div class="pds-line"></div>
+                      <div class="pds-knob">
+                        <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2" viewBox="0 0 24 24"><path d="M9 18l-6-6 6-6M15 6l6 6-6 6"/></svg>
+                      </div>
+                    </div>
+                    <canvas id="loupeCanvas" class="pds-loupe" width="168" height="168" hidden></canvas>
                   </div>
-                  <div class="batch-empty-guide" id="batchEmptyGuide">
-                    <p>队列为空 — 在上方添加多张素材后，右侧修改目标格式与质量即可实时预览体积变化并打包下载 ZIP。</p>
+                  <div class="pds-busy" id="processingPill" hidden>正在处理图像像素...</div>
+                </div>
+              </div>
+
+              <!-- 批量格式转换台 -->
+              <div class="pds-batch" id="batchStageView" hidden>
+                <div class="pds-drop pds-drop-sm" id="batchDropzone">
+                  <div>
+                    <p class="pds-drop-title" style="margin:0">拖入单张或多张图片批量转换格式</p>
+                    <p class="pds-drop-sub" style="margin:2px 0 0">支持 PNG / JPG / WebP / SVG / BMP 输入，支持多尺寸 .ICO 与 ZIP 打包</p>
                   </div>
-                  <ul class="batch-list" id="batchList" aria-label="待转换图片列表"></ul>
+                  <div class="pds-btns">
+                    <button type="button" class="pds-btn-pri" id="pickBatchBtn">添加图片</button>
+                    <button type="button" class="pds-btn-sec" id="loadBatchSampleBtn">载入示例队列</button>
+                  </div>
+                </div>
+
+                <div class="pds-qbox">
+                  <div class="pds-qhead" id="batchQueueHeader" hidden>
+                    <span id="batchSummaryText">已载入 0 张</span>
+                    <button type="button" id="clearBatchBtn" style="color:var(--accent);font-weight:600">清空队列</button>
+                  </div>
+                  <div class="pds-qempty" id="batchEmptyGuide">添加图片后，在右侧选择输出格式与质量即可实时对比体积并打包下载。</div>
+                  <ul class="pds-qlist" id="batchList"></ul>
                 </div>
               </div>
             </div>
 
-            <!-- 右侧参数面板 -->
-            <aside class="inspector-column" aria-label="图像工具参数控制">
-              <!-- 1. 高清放大参数 -->
-              <div id="controls-upscale" class="tool-controls">
-                <div class="control-group">
-                  <span class="control-label" id="lblUpscaleScale">放大倍率</span>
-                  <div class="segmented" role="radiogroup" aria-labelledby="lblUpscaleScale">
-                    <button type="button" role="radio" aria-checked="true" class="seg-btn is-active" data-scale="2">2× 高清</button>
-                    <button type="button" role="radio" aria-checked="false" class="seg-btn" data-scale="3">3× 超清</button>
-                    <button type="button" role="radio" aria-checked="false" class="seg-btn" data-scale="4">4× 印刷级</button>
-                  </div>
-                </div>
-
-                <div class="control-group">
-                  <span class="control-label" id="lblUpscalePreset">画面类型预设</span>
-                  <div class="preset-grid" role="radiogroup" aria-labelledby="lblUpscalePreset">
-                    <button type="button" role="radio" aria-checked="true" class="preset-chip is-active" data-upscale-preset="photo">照片与电商</button>
-                    <button type="button" role="radio" aria-checked="false" class="preset-chip" data-upscale-preset="ui">插画与截图</button>
-                    <button type="button" role="radio" aria-checked="false" class="preset-chip" data-upscale-preset="text">文字与图标</button>
-                  </div>
-                </div>
-
-                <div class="control-group">
-                  <div class="slider-header">
-                    <label for="upscaleSharpness" class="control-label">边缘锐化强度</label>
-                    <output id="valUpscaleSharpness" class="slider-val">58%</output>
-                  </div>
-                  <input type="range" id="upscaleSharpness" min="0" max="100" value="58" />
-                </div>
-
-                <div class="control-group">
-                  <div class="slider-header">
-                    <label for="upscaleDenoise" class="control-label">噪点与锯齿平滑</label>
-                    <output id="valUpscaleDenoise" class="slider-val">25%</output>
-                  </div>
-                  <input type="range" id="upscaleDenoise" min="0" max="100" value="25" />
-                </div>
-
-                <div class="control-group">
-                  <div class="slider-header">
-                    <label for="upscaleClarity" class="control-label">微对比度增强</label>
-                    <output id="valUpscaleClarity" class="slider-val">18%</output>
-                  </div>
-                  <input type="range" id="upscaleClarity" min="0" max="60" value="18" />
-                </div>
-
-                <div class="export-bar">
-                  <div class="export-format-row">
-                    <label for="upscaleOutFormat" class="control-label-inline">导出格式</label>
-                    <select id="upscaleOutFormat" class="select-compact">
-                      <option value="image/png">PNG 无损</option>
-                      <option value="image/webp">WebP 高清轻量</option>
-                      <option value="image/jpeg">JPG 95% 高质</option>
-                    </select>
-                  </div>
-                  <button type="button" class="btn btn-primary btn-block" id="downloadUpscaleBtn" disabled>
-                    <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                      <polyline points="7 10 12 15 17 10"></polyline>
-                      <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
-                    <span>下载放大后图片</span>
-                  </button>
-                </div>
-
-                <div class="pro-links-box">
-                  <p class="pro-links-title">重度神经网络超分 · 外部直达</p>
-                  <div class="pro-links-list">
-                    <a href="https://bigjpg.com/" target="_blank" rel="noopener noreferrer" class="pro-pill">Bigjpg</a>
-                    <a href="https://upscayl.org/" target="_blank" rel="noopener noreferrer" class="pro-pill">Upscayl</a>
-                    <a href="https://imgupscaler.com/" target="_blank" rel="noopener noreferrer" class="pro-pill">ImgUpscaler</a>
-                    <a href="https://www.waifu2x.net/" target="_blank" rel="noopener noreferrer" class="pro-pill">Waifu2x</a>
-                  </div>
+            <!-- 右侧参数栏：1. 高清放大 -->
+            <div class="pds-ctrl" id="controls-upscale">
+              <div class="pds-field">
+                <span class="pds-lbl">放大倍率</span>
+                <div class="pds-seg">
+                  <button type="button" class="pds-opt on" data-scale="2">2× 高清</button>
+                  <button type="button" class="pds-opt" data-scale="3">3× 超清</button>
+                  <button type="button" class="pds-opt" data-scale="4">4× 印刷</button>
                 </div>
               </div>
-
-              <!-- 2. 清除摩尔纹参数 -->
-              <div id="controls-moire" class="tool-controls" hidden>
-                <div class="control-group">
-                  <span class="control-label" id="lblMoirePreset">摩尔纹场景预设</span>
-                  <div class="preset-grid" role="radiogroup" aria-labelledby="lblMoirePreset">
-                    <button type="button" role="radio" aria-checked="true" class="preset-chip is-active" data-moire-preset="screen">手机拍屏幕</button>
-                    <button type="button" role="radio" aria-checked="false" class="preset-chip" data-moire-preset="print">印刷扫描件</button>
-                    <button type="button" role="radio" aria-checked="false" class="preset-chip" data-moire-preset="fabric">织物与细纹</button>
-                  </div>
-                </div>
-
-                <div class="control-group">
-                  <div class="slider-header">
-                    <label for="moireChroma" class="control-label">彩虹色纹消除 (Chroma)</label>
-                    <output id="valMoireChroma" class="slider-val">82%</output>
-                  </div>
-                  <input type="range" id="moireChroma" min="0" max="100" value="82" />
-                </div>
-
-                <div class="control-group">
-                  <div class="slider-header">
-                    <label for="moireLuma" class="control-label">周期网格纹抑制 (Luma)</label>
-                    <output id="valMoireLuma" class="slider-val">54%</output>
-                  </div>
-                  <input type="range" id="moireLuma" min="0" max="100" value="54" />
-                </div>
-
-                <div class="control-group">
-                  <div class="slider-header">
-                    <label for="moireRadius" class="control-label">纹路滤波半径</label>
-                    <output id="valMoireRadius" class="slider-val">5 px</output>
-                  </div>
-                  <input type="range" id="moireRadius" min="1" max="12" value="5" />
-                </div>
-
-                <div class="control-group">
-                  <div class="slider-header">
-                    <label for="moireEdge" class="control-label">文字与轮廓保护</label>
-                    <output id="valMoireEdge" class="slider-val">70%</output>
-                  </div>
-                  <input type="range" id="moireEdge" min="10" max="100" value="70" />
-                </div>
-
-                <div class="export-bar">
-                  <div class="export-format-row">
-                    <label for="moireOutFormat" class="control-label-inline">导出格式</label>
-                    <select id="moireOutFormat" class="select-compact">
-                      <option value="image/png">PNG 无损</option>
-                      <option value="image/webp">WebP 高清轻量</option>
-                      <option value="image/jpeg">JPG 95% 高质</option>
-                    </select>
-                  </div>
-                  <button type="button" class="btn btn-primary btn-block" id="downloadMoireBtn" disabled>
-                    <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                      <polyline points="7 10 12 15 17 10"></polyline>
-                      <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
-                    <span>下载去纹后图片</span>
-                  </button>
-                </div>
-
-                <div class="pro-links-box">
-                  <p class="pro-links-title">精细频域与局部修图 · 外部直达</p>
-                  <div class="pro-links-list">
-                    <a href="https://www.photopea.com/" target="_blank" rel="noopener noreferrer" class="pro-pill">Photopea</a>
-                    <a href="https://www.fotor.com/features/ai-image-enhancer/" target="_blank" rel="noopener noreferrer" class="pro-pill">Fotor 修复</a>
-                    <a href="https://cleanup.pictures/" target="_blank" rel="noopener noreferrer" class="pro-pill">Cleanup</a>
-                    <a href="https://picwish.cn/photo-enhancer" target="_blank" rel="noopener noreferrer" class="pro-pill">佐糖清晰化</a>
-                  </div>
+              <div class="pds-field">
+                <span class="pds-lbl">画面预设</span>
+                <div class="pds-seg">
+                  <button type="button" class="pds-opt on" data-upscale-preset="photo">照片电商</button>
+                  <button type="button" class="pds-opt" data-upscale-preset="ui">插画截图</button>
+                  <button type="button" class="pds-opt" data-upscale-preset="text">文字图标</button>
                 </div>
               </div>
-
-              <!-- 3. 格式转换参数 -->
-              <div id="controls-convert" class="tool-controls" hidden>
-                <div class="control-group">
-                  <span class="control-label" id="lblTargetFormat">目标输出格式</span>
-                  <div class="format-grid" role="radiogroup" aria-labelledby="lblTargetFormat">
-                    <button type="button" role="radio" aria-checked="true" class="format-btn is-active" data-format="webp">WebP</button>
-                    <button type="button" role="radio" aria-checked="false" class="format-btn" data-format="png">PNG</button>
-                    <button type="button" role="radio" aria-checked="false" class="format-btn" data-format="jpeg">JPG</button>
-                    <button type="button" role="radio" aria-checked="false" class="format-btn" data-format="ico">ICO 图标</button>
-                    <button type="button" role="radio" aria-checked="false" class="format-btn" data-format="bmp">BMP 位图</button>
-                  </div>
-                </div>
-
-                <div class="control-group" id="qualityGroup">
-                  <div class="slider-header">
-                    <label for="convertQuality" class="control-label">编码质量与体积平衡</label>
-                    <output id="valConvertQuality" class="slider-val">86%</output>
-                  </div>
-                  <input type="range" id="convertQuality" min="20" max="100" value="86" />
-                </div>
-
-                <div class="control-group" id="resizeCapGroup">
-                  <label for="convertMaxDim" class="control-label">尺寸限制</label>
-                  <select id="convertMaxDim" class="select-full">
-                    <option value="0">保持原始像素尺寸</option>
-                    <option value="2560">限制长边 ≤ 2560 px (2K)</option>
-                    <option value="1920">限制长边 ≤ 1920 px (FHD)</option>
-                    <option value="1200">限制长边 ≤ 1200 px (网页配图)</option>
-                    <option value="512">限制长边 ≤ 512 px (缩略图)</option>
-                  </select>
-                </div>
-
-                <div class="control-group" id="icoSizeGroup" hidden>
-                  <label for="convertIcoSize" class="control-label">ICO 图标尺寸规范</label>
-                  <select id="convertIcoSize" class="select-full">
-                    <option value="multi">多尺寸合并 (16 + 32 + 48 px 标准 Favicon)</option>
-                    <option value="256">256 × 256 px 高清桌面图标</option>
-                    <option value="64">64 × 64 px 应用图标</option>
-                    <option value="32">32 × 32 px 网页单尺寸图标</option>
-                  </select>
-                </div>
-
-                <div class="control-group" id="bgFillGroup" hidden>
-                  <div class="fill-color-row">
-                    <label for="convertBgColor" class="control-label">透明区域填充底色</label>
-                    <div class="color-picker-wrap">
-                      <input type="color" id="convertBgColor" value="#ffffff" />
-                      <span id="convertBgHex" class="mono-tag">#FFFFFF</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="export-bar">
-                  <button type="button" class="btn btn-primary btn-block" id="downloadBatchZipBtn" disabled>
-                    <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                      <polyline points="7 10 12 15 17 10"></polyline>
-                      <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
-                    <span id="downloadBatchBtnText">打包下载全部 (ZIP)</span>
-                  </button>
-                </div>
-
-                <div class="pro-links-box">
-                  <p class="pro-links-title">PSD / AI / HEIC / 矢量全格式 · 外部直达</p>
-                  <div class="pro-links-list">
-                    <a href="https://squoosh.app/" target="_blank" rel="noopener noreferrer" class="pro-pill">Squoosh</a>
-                    <a href="https://convertio.co/zh/" target="_blank" rel="noopener noreferrer" class="pro-pill">Convertio</a>
-                    <a href="https://cloudconvert.com/" target="_blank" rel="noopener noreferrer" class="pro-pill">CloudConvert</a>
-                    <a href="https://tinypng.com/" target="_blank" rel="noopener noreferrer" class="pro-pill">TinyPNG</a>
-                  </div>
+              <div class="pds-field">
+                <label class="pds-lbl" for="upscaleSharpness"><span>边缘锐化强度</span><output id="valUpscaleSharpness">58%</output></label>
+                <input type="range" id="upscaleSharpness" min="0" max="100" value="58" />
+              </div>
+              <div class="pds-field">
+                <label class="pds-lbl" for="upscaleDenoise"><span>噪点平滑</span><output id="valUpscaleDenoise">25%</output></label>
+                <input type="range" id="upscaleDenoise" min="0" max="100" value="25" />
+              </div>
+              <div class="pds-field">
+                <label class="pds-lbl" for="upscaleClarity"><span>微对比度增强</span><output id="valUpscaleClarity">18%</output></label>
+                <input type="range" id="upscaleClarity" min="0" max="60" value="18" />
+              </div>
+              <div class="pds-export">
+                <select id="upscaleOutFormat" class="pds-select" aria-label="导出格式">
+                  <option value="image/png">导出 PNG 无损</option>
+                  <option value="image/webp">导出 WebP 轻量高清</option>
+                  <option value="image/jpeg">导出 JPG 95% 高质</option>
+                </select>
+                <button type="button" class="pds-btn-pri" id="downloadUpscaleBtn" disabled>下载放大后图片</button>
+              </div>
+              <div class="pds-ext">
+                <div class="pds-ext-t">外部 AI 超分工具直达：</div>
+                <div class="pds-ext-links">
+                  <a href="https://bigjpg.com/zh" target="_blank" rel="noopener noreferrer">Bigjpg</a>
+                  <a href="https://www.topazlabs.com/" target="_blank" rel="noopener noreferrer">Topaz</a>
+                  <a href="https://opencut.net/" target="_blank" rel="noopener noreferrer">OpenCut</a>
+                  <a href="https://www.iloveimg.com/zh-cn" target="_blank" rel="noopener noreferrer">iLoveIMG</a>
                 </div>
               </div>
-            </aside>
-          </div>
-        </section>
+            </div>
 
-        <!-- 下方精选设计资源导航 (复刻原站轻盈浅蓝底 + 白色圆角卡片网格 + 右侧双位计数分割线) -->
-        <section class="directory-section" aria-labelledby="directoryHeading">
-          <div class="directory-summary-row">
-            <h2 id="directoryHeading" class="directory-heading">设计资源导航</h2>
-            <span id="directoryTotalCount" class="count-pill">48</span>
-          </div>
+            <!-- 右侧参数栏：2. 清除摩尔纹 -->
+            <div class="pds-ctrl" id="controls-moire" hidden>
+              <div class="pds-field">
+                <span class="pds-lbl">摩尔纹场景</span>
+                <div class="pds-seg">
+                  <button type="button" class="pds-opt on" data-moire-preset="screen">手机拍屏</button>
+                  <button type="button" class="pds-opt" data-moire-preset="print">印刷网点</button>
+                  <button type="button" class="pds-opt" data-moire-preset="fabric">织物细纹</button>
+                </div>
+              </div>
+              <div class="pds-field">
+                <label class="pds-lbl" for="moireChroma"><span>彩虹色纹消除</span><output id="valMoireChroma">82%</output></label>
+                <input type="range" id="moireChroma" min="0" max="100" value="82" />
+              </div>
+              <div class="pds-field">
+                <label class="pds-lbl" for="moireLuma"><span>周期网格抑制</span><output id="valMoireLuma">54%</output></label>
+                <input type="range" id="moireLuma" min="0" max="100" value="54" />
+              </div>
+              <div class="pds-field">
+                <label class="pds-lbl" for="moireRadius"><span>滤波半径</span><output id="valMoireRadius">5 px</output></label>
+                <input type="range" id="moireRadius" min="1" max="12" value="5" />
+              </div>
+              <div class="pds-field">
+                <label class="pds-lbl" for="moireEdge"><span>文字与边缘保护</span><output id="valMoireEdge">70%</output></label>
+                <input type="range" id="moireEdge" min="10" max="100" value="70" />
+              </div>
+              <div class="pds-export">
+                <select id="moireOutFormat" class="pds-select" aria-label="导出格式">
+                  <option value="image/png">导出 PNG 无损</option>
+                  <option value="image/webp">导出 WebP 轻量高清</option>
+                  <option value="image/jpeg">导出 JPG 95% 高质</option>
+                </select>
+                <button type="button" class="pds-btn-pri" id="downloadMoireBtn" disabled>下载去纹后图片</button>
+              </div>
+              <div class="pds-ext">
+                <div class="pds-ext-t">在线精修与清晰化直达：</div>
+                <div class="pds-ext-links">
+                  <a href="https://www.photopea.com/" target="_blank" rel="noopener noreferrer">Photopea</a>
+                  <a href="https://www.topazlabs.com/" target="_blank" rel="noopener noreferrer">Topaz 修复</a>
+                  <a href="https://www.iloveimg.com/zh-cn" target="_blank" rel="noopener noreferrer">iLoveIMG</a>
+                </div>
+              </div>
+            </div>
 
-          <div id="directoryContainer" class="directory-container"></div>
-
-          <div id="directoryEmptyState" class="directory-empty" hidden>
-            <p class="empty-title">没有匹配的站点</p>
-            <p class="empty-sub">尝试换一个关键词、取消筛选条件，或直接将该常用工具收录进来。</p>
-            <div class="empty-actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="resetFiltersBtn">重置全部筛选</button>
-              <button type="button" class="btn btn-primary btn-sm" id="emptyAddSiteBtn">收录自定义站点</button>
+            <!-- 右侧参数栏：3. 格式转换 -->
+            <div class="pds-ctrl" id="controls-convert" hidden>
+              <div class="pds-field">
+                <span class="pds-lbl">目标格式</span>
+                <div class="pds-seg">
+                  <button type="button" class="pds-opt on" data-format="webp">WebP</button>
+                  <button type="button" class="pds-opt" data-format="png">PNG</button>
+                  <button type="button" class="pds-opt" data-format="jpeg">JPG</button>
+                  <button type="button" class="pds-opt" data-format="ico">ICO</button>
+                  <button type="button" class="pds-opt" data-format="bmp">BMP</button>
+                </div>
+              </div>
+              <div class="pds-field" id="qualityGroup">
+                <label class="pds-lbl" for="convertQuality"><span>输出质量</span><output id="valConvertQuality">86%</output></label>
+                <input type="range" id="convertQuality" min="20" max="100" value="86" />
+              </div>
+              <div class="pds-field" id="resizeCapGroup">
+                <label class="pds-lbl" for="convertMaxDim">尺寸限制</label>
+                <select id="convertMaxDim" class="pds-select">
+                  <option value="0">保持原始尺寸</option>
+                  <option value="2560">长边 ≤ 2560 px (2K)</option>
+                  <option value="1920">长边 ≤ 1920 px (FHD)</option>
+                  <option value="1200">长边 ≤ 1200 px (网页)</option>
+                </select>
+              </div>
+              <div class="pds-field" id="icoSizeGroup" hidden>
+                <label class="pds-lbl" for="convertIcoSize">ICO 尺寸规范</label>
+                <select id="convertIcoSize" class="pds-select">
+                  <option value="multi">16 + 32 + 48 px 标准多尺寸</option>
+                  <option value="256">256 × 256 px 高清图标</option>
+                  <option value="64">64 × 64 px 应用图标</option>
+                </select>
+              </div>
+              <div class="pds-field" id="bgFillGroup" hidden>
+                <label class="pds-lbl" for="convertBgColor"><span>透明区域填充色</span><input type="color" id="convertBgColor" value="#ffffff" style="height:22px;width:36px;border:0;padding:0;background:none" /></label>
+              </div>
+              <div class="pds-export">
+                <button type="button" class="pds-btn-pri" id="downloadBatchZipBtn" disabled>
+                  <span id="downloadBatchBtnText">打包下载全部 (ZIP)</span>
+                </button>
+              </div>
+              <div class="pds-ext">
+                <div class="pds-ext-t">文档 / 矢量 / HEIC 全格式直达：</div>
+                <div class="pds-ext-links">
+                  <a href="https://cloudconvert.com/" target="_blank" rel="noopener noreferrer">CloudConvert</a>
+                  <a href="https://www.alltoall.net/" target="_blank" rel="noopener noreferrer">Alltoall</a>
+                  <a href="https://gaituxia.com/convert/heic-to-jpg" target="_blank" rel="noopener noreferrer">改图侠 HEIC</a>
+                  <a href="https://ezgif.com/video-to-gif" target="_blank" rel="noopener noreferrer">Ezgif</a>
+                </div>
+              </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <footer class="site-footer">
-          <div class="footer-inner">
-            <span><strong>PixelDesk</strong> — 设计师图像预处理与精选资源导航</span>
-            <span>纯本地浏览器计算 · 零上传隐私保护</span>
-          </div>
-        </footer>
-      </main>
-    </div>
+      <!-- 搜索结果平铺区（涵盖置顶工具 + 145 个站点 + 24 个 AI 名词解释） -->
+      <div hidden id="searchFlat">
+        <div id="flatToolsBox" hidden>
+          <div class="flat-subhead"><h3>匹配常用工具</h3><span id="flatToolsCnt"></span></div>
+          <div class="pdesk-cards" id="flatToolsGrid"></div>
+        </div>
+        <div id="flatSitesBox" hidden>
+          <div class="flat-subhead"><h3>匹配设计站点</h3><span id="flatSitesCnt"></span></div>
+          <div class="grid" id="flatGrid"></div>
+        </div>
+        <div id="flatGlosBox" hidden>
+          <div class="flat-subhead"><h3>匹配 AI 名词解释</h3><span id="flatGlosCnt"></span></div>
+          <div class="glos-grid" id="flatGlosGrid"></div>
+        </div>
+      </div>
+
+      <!-- 我的收藏视图 -->
+      <section class="sec open viewsec" hidden id="viewFav" style="--c:#2563EB">
+        <div class="sec-head">
+          <span aria-hidden="true" class="sec-ico">
+            <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24">
+              <path d="M12 3l2.6 5.6 6.1.8-4.5 4.3 1.1 6-5.3-3-5.3 3 1.1-6L3.3 9.4l6.1-.8z"/>
+            </svg>
+          </span>
+          <h2 class="sec-title">我的收藏</h2>
+          <span class="sec-en">Favorites</span>
+          <span class="sec-count" id="favCount">0 个</span>
+        </div>
+        <div class="sec-body"><div class="sec-body-in">
+          <div class="grid" id="favGrid"></div>
+          <div class="empty" id="favEmpty"><b>还没有收藏</b>把鼠标移到卡片上，点右上角的 ☆ 即可收藏。</div>
+        </div></div>
+      </section>
+
+      <!-- 最近使用视图 -->
+      <section class="sec open viewsec" hidden id="viewRecent" style="--c:#1D4ED8">
+        <div class="sec-head">
+          <span aria-hidden="true" class="sec-ico">
+            <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.2 2"/>
+            </svg>
+          </span>
+          <h2 class="sec-title">最近使用</h2>
+          <span class="sec-en">Recent</span>
+          <span class="sec-count" id="recCount">0 个</span>
+        </div>
+        <div class="sec-body"><div class="sec-body-in">
+          <div class="grid" id="recGrid"></div>
+          <div class="empty" id="recEmpty"><b>暂无使用记录</b>点击任意站点后，这里会按时间记录最近用过的入口。</div>
+        </div></div>
+      </section>
+
+      <!-- 5 大主分类容器 -->
+      <div id="content"></div>
+
+      <!-- AI 名词解释（原站独立阅读型板块，24 个词条） -->
+      <section class="sec open glossary" id="glossary" style="--c:#2563EB">
+        <div class="sec-head">
+          <span aria-hidden="true" class="sec-ico">
+            <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+              <path d="M9 7h7M9 11h5"/>
+            </svg>
+          </span>
+          <h2 class="sec-title">AI 名词解释</h2>
+          <span class="sec-en">AI Glossary</span>
+          <span class="sec-count" id="glosCount">24 个</span>
+        </div>
+        <p class="glos-intro">常见 AI 术语速查：左侧高亮为术语与英文全称，下方为核心释义与补充说明。</p>
+        <div class="sec-body"><div class="sec-body-in">
+          <div class="glos-groups" id="glosGroups"></div>
+        </div></div>
+      </section>
+
+      <div class="empty" id="empty"><b>没有匹配的内容</b>换个关键词试试，或按 Esc 清除筛选。</div>
+    </main>
   </div>
 
-  <!-- 原站右下角白色悬浮回到顶部按钮 -->
-  <button type="button" class="back-to-top" id="backToTopBtn" aria-label="回到页面顶部" hidden>
-    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-      <line x1="12" y1="19" x2="12" y2="5"></line>
-      <polyline points="5 12 12 5 19 12"></polyline>
+  <!-- 今日简报：右侧二级抽屉（AI 今日新闻，来源 AI HOT） -->
+  <div class="bd-scrim" id="bdScrim"></div>
+  <aside aria-hidden="true" aria-label="今日简报" aria-modal="true" class="brief-drawer" id="briefDrawer" role="dialog">
+    <div class="bd-head">
+      <span aria-hidden="true" class="bd-ico">
+        <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24">
+          <rect height="16" rx="2" width="18" x="3" y="4"/>
+          <path d="M7 9h10M7 13h10M7 17h6"/>
+        </svg>
+      </span>
+      <div class="bd-hdtxt">
+        <h2>今日简报</h2>
+        <span class="bd-en">AI Daily Brief</span>
+      </div>
+      <button aria-label="关闭简报" class="bd-close" id="bdClose" title="关闭 (Esc)" type="button">
+        <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M6 6l12 12M18 6L6 18"/>
+        </svg>
+      </button>
+    </div>
+    <div class="bd-meta">
+      <span class="bd-date" id="bdDate"></span>
+      <span aria-hidden="true" class="bd-sep"></span>
+      <span class="bd-count" id="bdCount"></span>
+      <button class="bd-refresh" id="bdRefresh" title="刷新当日 AI 新闻" type="button">
+        <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24">
+          <path d="M20.5 12a8.5 8.5 0 0 1-14.6 5.9"/><path d="M3.5 12a8.5 8.5 0 0 1 14.6-5.9"/>
+          <path d="M18 3.4v3.2h-3.2"/><path d="M6 20.6v-3.2h3.2"/>
+        </svg>
+        <span>刷新</span>
+      </button>
+    </div>
+    <div class="bd-scroll" id="bdScroll"></div>
+    <div class="bd-foot">
+      <span>数据来源</span>
+      <a href="https://aihot.news" rel="noopener noreferrer" target="_blank">AI HOT ↗</a>
+      <span class="bd-tip">点击条目阅读原文</span>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+  <button aria-label="返回顶部" class="totop" id="toTop" title="返回顶部" type="button">
+    <svg fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16">
+      <path d="M12 19V5"/><path d="M5 12l7-7 7 7"/>
     </svg>
   </button>
-
-  <!-- 收录自定义站点原生 Dialog -->
-  <dialog id="addSiteDialog" class="studio-dialog" aria-labelledby="dialogTitle">
-    <form id="addSiteForm" method="dialog" class="dialog-form">
-      <div class="dialog-header">
-        <h3 id="dialogTitle">收录自定义站点</h3>
-        <button type="button" class="icon-close-btn" id="closeAddDialogBtn" aria-label="关闭窗口">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-
-      <div class="form-field">
-        <label for="siteNameInput">站点名称</label>
-        <input type="text" id="siteNameInput" required maxlength="40" placeholder="例如：花瓣网 / Squoosh" />
-      </div>
-
-      <div class="form-field">
-        <label for="siteUrlInput">网址链接</label>
-        <input type="url" id="siteUrlInput" required placeholder="https://example.com" />
-      </div>
-
-      <div class="form-row-2">
-        <div class="form-field">
-          <label for="siteCategorySelect">所属分类</label>
-          <select id="siteCategorySelect"></select>
-        </div>
-        <div class="form-field">
-          <label for="siteTagsInput">标签（逗号分隔）</label>
-          <input type="text" id="siteTagsInput" maxlength="40" placeholder="免费, 国内直连" />
-        </div>
-      </div>
-
-      <div class="form-field">
-        <label for="siteDescInput">一句话简介</label>
-        <input type="text" id="siteDescInput" maxlength="80" placeholder="记录这个工具最顺手的用途..." />
-      </div>
-
-      <div class="dialog-footer">
-        <button type="button" class="btn btn-secondary" id="cancelAddDialogBtn">取消</button>
-        <button type="submit" class="btn btn-primary">保存收录</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- 备份 / 恢复自定义数据原生 Dialog -->
-  <dialog id="backupDialog" class="studio-dialog" aria-labelledby="backupDialogTitle">
-    <div class="dialog-form">
-      <div class="dialog-header">
-        <h3 id="backupDialogTitle">收藏与自定义站点备份</h3>
-        <button type="button" class="icon-close-btn" id="closeBackupDialogBtn" aria-label="关闭窗口">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-      <p class="dialog-note">收藏记录与自定义收录保存在当前浏览器的本地存储中。你可以导出为 JSON 文件备份，或在其他设备导入恢复。</p>
-      <div class="backup-actions">
-        <button type="button" class="btn btn-primary" id="downloadBackupJsonBtn">导出 JSON 备份文件</button>
-        <button type="button" class="btn btn-secondary" id="triggerImportJsonBtn">从 JSON 文件恢复</button>
-        <input type="file" id="importJsonInput" accept="application/json,.json" hidden />
-      </div>
-      <p id="backupStatusMsg" class="backup-status" aria-live="polite"></p>
-    </div>
-  </dialog>
-
-  <div id="toastRegion" class="toast-region" aria-live="polite"></div>
 
   <script type="module" src="./js/app.js"></script>
 </body>
