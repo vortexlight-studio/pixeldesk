@@ -1032,44 +1032,42 @@
   }
 /* ==================== Reference Screenshot Exact Overrides ==================== */
 
-/* 1. Masthead Date / Lunar / Solar-Term Pills (under Search World) */
-.m-pills {
+/* 1. Top Search Row: PixelDesk + Wide Pure-White Search Bar + Daily Brief Aligned */
+.toolbar {
+  margin-top: 20px !important;
+  padding: 12px 0 10px !important;
+}
+.top-search-row {
+  width: 100%;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
+  gap: 20px;
 }
-.m-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 13px;
-  border-radius: 999px;
-  background: #FFFFFF;
-  border: 1px solid rgba(37, 99, 235, .09);
-  box-shadow: 0 2px 6px rgba(37, 99, 235, .04);
-  font-size: 12.5px;
-  line-height: 1.3;
-  color: #475569;
+.top-brand-title {
+  flex: 0 0 auto;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  line-height: 1;
+  color: #0F172A;
+  white-space: nowrap;
 }
-.m-pill svg {
-  width: 13.5px;
-  height: 13.5px;
-  color: #64748B;
-  flex: none;
-}
-.m-pill-term {
-  background: #E2ECFF;
-  border-color: rgba(37, 99, 235, .20);
+.top-brand-title span {
+  font-style: italic;
   color: #2563EB;
-  font-weight: 600;
+}
+.top-search-row .briefpill {
+  margin-left: auto;
+  flex: 0 0 auto;
 }
 
 /* 2. Pure White Search Box + Light Gray Placeholder + Quick Access White Pills */
 .searchwrap {
   position: relative;
-  max-width: 780px;
+  flex: 1 1 420px !important;
+  min-width: 260px !important;
+  max-width: 720px !important;
   background: #FFFFFF !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -1514,20 +1512,87 @@
 .flat-subhead h3 { margin: 0; font-size: 15px; font-weight: 700; color: #0F172A; }
 .flat-subhead span { font-family: var(--mono); font-size: 11px; color: #64748B; }
 
+/* 4. AI Glossary Cards — Previous clean card layout + original 5-layer blue ambient shadows */
+.glos-grid {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important;
+  gap: 14px !important;
+}
+.term {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  background: #FFFFFF !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 16px !important;
+  padding: 18px 18px 16px !important;
+  box-shadow:
+    0 1px 2px rgba(37,99,235,.05),
+    0 2px 5px rgba(37,99,235,.05),
+    0 6px 12px rgba(37,99,235,.06),
+    0 12px 24px rgba(30,64,175,.05),
+    0 20px 40px rgba(37,99,235,.05);
+}
+.term::before {
+  display: none !important;
+}
+.term-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.term-name {
+  font-family: var(--sans) !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  color: #2563EB !important;
+  letter-spacing: -.015em;
+}
+.term-tag {
+  margin-left: auto;
+  font-size: 11px !important;
+  font-weight: 600;
+  color: #2563EB !important;
+  background: #EFF6FF;
+  border: 1px solid rgba(37,99,235,.14) !important;
+  border-radius: 6px !important;
+  padding: 2px 8px !important;
+}
+.term-en {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px !important;
+  font-weight: 700;
+  color: #0F172A !important;
+}
+.term-def {
+  margin: 7px 0 0 !important;
+  font-size: 13px !important;
+  line-height: 1.6 !important;
+  color: #475569 !important;
+}
+.term-more {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #F4F7FD;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #475569;
+}
+
 @media (max-width: 980px) {
+  .top-search-row { flex-wrap: wrap; gap: 12px; }
+  .searchwrap { flex: 1 1 100% !important; max-width: none !important; order: 3; }
   .pdesk-cards { grid-template-columns: 1fr; }
   .pds-body { grid-template-columns: 1fr; }
   .pds-stage { border-right: 0; border-bottom: 1px solid rgba(37, 99, 235, .10); }
 }
 @media (max-width: 640px) {
   main { padding: 0 14px 90px; }
-  .heroz { margin-top: 12px; }
-  .m-title { font-size: 36px; }
-  .m-pills { margin-top: 8px; gap: 6px; }
-  .m-pill { padding: 4px 10px; font-size: 11.5px; }
-  .m-rule { margin-top: 8px; }
-  .lede-row { margin-top: 6px; }
-  .toolbar { margin: 8px 0 4px; padding: 6px 0; }
+  .toolbar { margin: 8px 0 4px !important; padding: 8px 0 6px !important; }
+  .top-brand-title { font-size: 26px; }
   .pdesk-top { margin-top: 8px; }
   .pds-note { display: none; }
   .pds-bar { padding: 10px 12px; }

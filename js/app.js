@@ -129,12 +129,22 @@ function buildTermCard(item) {
   const el = document.createElement("article");
   el.className = "term";
   if (item.id) el.id = item.id;
-  el.innerHTML = `<div class="term-h"><span class="term-name"></span><span class="term-en"></span><span class="term-tag"></span></div><p class="term-def"><b></b><span></span></p>`;
+  el.innerHTML = `
+    <div>
+      <div class="term-h">
+        <span class="term-name"></span>
+        <span class="term-tag"></span>
+      </div>
+      <div class="term-en"></div>
+      <p class="term-def"></p>
+    </div>
+    ${item.more ? `<p class="term-more"></p>` : ""}
+  `;
   el.querySelector(".term-name").textContent = item.term;
-  el.querySelector(".term-en").textContent = item.en;
   el.querySelector(".term-tag").textContent = item.tag;
-  el.querySelector(".term-def b").textContent = item.core;
-  el.querySelector(".term-def span").textContent = item.more ? ` ${item.more}` : "";
+  el.querySelector(".term-en").textContent = item.en;
+  el.querySelector(".term-def").textContent = item.core;
+  if (item.more) el.querySelector(".term-more").textContent = item.more;
   return el;
 }
 
@@ -385,154 +395,8 @@ function relTime(t) {
 (function initHeaderMeta() {
   const now = new Date();
   const WD_CN = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
-  const y = now.getFullYear();
-  const m = now.getMonth() + 1;
-  const d = now.getDate();
-
-  // 1. Solar date pill: 2026年12月26日 星期六
-  const pillSolar = $("#pillSolar");
-  if (pillSolar) pillSolar.textContent = `${y}年${m}月${d}日 ${WD_CN[now.getDay()]}`;
-
-  // 2. Lunar date pill (1900-2100 table): 农历十一月十八
-  const LUNAR = [
-    0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,
-    0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,
-    0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,
-    0x06566,0x0d4a0,0x0ea50,0x06e95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,
-    0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,
-    0x06ca0,0x0b550,0x15355,0x04da0,0x0a5d0,0x14573,0x052d0,0x0a9a8,0x0e950,0x06aa0,
-    0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,
-    0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,
-    0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,
-    0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x05ac0,0x0ab60,0x096d5,0x092e0,
-    0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,
-    0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,
-    0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,
-    0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,
-    0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,
-    0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,
-    0x0a2e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,
-    0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,
-    0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,
-    0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150,0x0f252,
-    0x0d520
-  ];
-  const CN_M = ["正","二","三","四","五","六","七","八","九","十","十一","十二"];
-  const CN_D = ["初一","初二","初三","初四","初五","初六","初七","初八","初九","初十",
-    "十一","十二","十三","十四","十五","十六","十七","十八","十九","二十",
-    "廿一","廿二","廿三","廿四","廿五","廿六","廿七","廿八","廿九","三十"];
-  const leapMonth = (yr) => LUNAR[yr - 1900] & 0xf;
-  const leapDays = (yr) => (leapMonth(yr) ? ((LUNAR[yr - 1900] & 0x10000) ? 30 : 29) : 0);
-  const monthDays = (yr, mo) => ((LUNAR[yr - 1900] & (0x10000 >> mo)) ? 30 : 29);
-  const yearDays = (yr) => {
-    let s = 348;
-    for (let i = 0x8000; i > 0x8; i >>= 1) s += (LUNAR[yr - 1900] & i) ? 1 : 0;
-    return s + leapDays(yr);
-  };
-  function solarToLunar(yr, mo, da) {
-    let offset = Math.floor((Date.UTC(yr, mo - 1, da) - Date.UTC(1900, 0, 31)) / 86400000);
-    let i = 1900;
-    let temp = 0;
-    for (; i < 2101 && offset > 0; i++) { temp = yearDays(i); offset -= temp; }
-    if (offset < 0) { offset += temp; i--; }
-    const ly = i;
-    const leap = leapMonth(ly);
-    let isLeap = false;
-    let j = 1;
-    for (; j < 13 && offset > 0; j++) {
-      if (leap > 0 && j === leap + 1 && !isLeap) { --j; isLeap = true; temp = leapDays(ly); }
-      else temp = monthDays(ly, j);
-      if (isLeap && j === leap + 1) isLeap = false;
-      offset -= temp;
-    }
-    if (offset === 0 && leap > 0 && j === leap + 1) {
-      if (isLeap) isLeap = false;
-      else { isLeap = true; --j; }
-    }
-    if (offset < 0) { offset += temp; --j; }
-    return `农历${isLeap ? "闰" : ""}${CN_M[j - 1]}月${CN_D[offset]}`;
-  }
-
-  const pillLunar = $("#pillLunar");
-  if (pillLunar && y >= 1900 && y <= 2100) pillLunar.textContent = solarToLunar(y, m, d);
-
-  // 3. Solar term pill: 冬至 · 距小寒 10 天
-  const D2R = Math.PI / 180;
-  function jdFromDate(yr, mo, da) {
-    if (mo <= 2) { mo += 12; yr -= 1; }
-    const A = Math.floor(yr / 100);
-    const B = 2 - A + Math.floor(A / 4);
-    return Math.floor(365.25 * (yr + 4716)) + Math.floor(30.6001 * (mo + 1)) + da + B - 1524.5;
-  }
-  function dateFromJD(jd) {
-    const z = Math.floor(jd + 0.5);
-    const f = jd + 0.5 - z;
-    let a = z;
-    if (z >= 2299161) {
-      const al = Math.floor((z - 1867216.25) / 36524.25);
-      a = z + 1 + al - Math.floor(al / 4);
-    }
-    const b = a + 1524;
-    const c = Math.floor((b - 122.1) / 365.25);
-    const dd = Math.floor(365.25 * c);
-    const e = Math.floor((b - dd) / 30.6001);
-    const day = Math.floor(b - dd - Math.floor(30.6001 * e) + f);
-    const month = e < 14 ? e - 1 : e - 13;
-    const year = month > 2 ? c - 4716 : c - 4715;
-    return Date.UTC(year, month - 1, day);
-  }
-  function sunLong(jd) {
-    const T = (jd - 2451545) / 36525;
-    const L0 = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
-    const M = 357.52911 + 35999.05029 * T - 0.0001537 * T * T;
-    const C = (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(M * D2R)
-      + (0.019993 - 0.000101 * T) * Math.sin(2 * M * D2R) + 0.000289 * Math.sin(3 * M * D2R);
-    const w = 125.04 - 1934.136 * T;
-    const app = L0 + C - 0.00569 - 0.00478 * Math.sin(w * D2R);
-    return ((app % 360) + 360) % 360;
-  }
-  const DEGS = [285,300,315,330,345,0,15,30,45,60,75,90,105,120,135,150,165,180,195,210,225,240,255,270];
-  const TNAMES = ["小寒","大寒","立春","雨水","惊蛰","春分","清明","谷雨","立夏","小满","芒种","夏至","小暑","大暑","立秋","处暑","白露","秋分","寒露","霜降","立冬","小雪","大雪","冬至"];
-  function yearTerms(yr) {
-    const list = [];
-    for (let idx = 0; idx < 24; idx++) {
-      const deg = DEGS[idx];
-      const approxMonth = Math.floor(idx / 2) + 1;
-      const approxDay = idx % 2 === 0 ? 6 : 21;
-      let jd = jdFromDate(yr, approxMonth, approxDay);
-      for (let k = 0; k < 7; k++) {
-        const diff = ((deg - sunLong(jd) + 540) % 360) - 180;
-        jd += diff / 0.985647;
-      }
-      list.push({ name: TNAMES[idx], utc: dateFromJD(jd + 8 / 24) });
-    }
-    return list;
-  }
-  const todayUTC = Date.UTC(y, m - 1, d);
-  const allTerms = [...yearTerms(y - 1), ...yearTerms(y), ...yearTerms(y + 1)].sort((a, b) => a.utc - b.utc);
-  let curTerm = allTerms[0];
-  let nextTerm = allTerms[1];
-  for (let i = 0; i < allTerms.length - 1; i++) {
-    if (allTerms[i].utc <= todayUTC && todayUTC < allTerms[i + 1].utc) {
-      curTerm = allTerms[i];
-      nextTerm = allTerms[i + 1];
-      break;
-    }
-  }
-  const pillTerm = $("#pillTerm");
-  if (pillTerm && curTerm && nextTerm) {
-    if (curTerm.utc === todayUTC) {
-      pillTerm.textContent = `今日${curTerm.name}`;
-    } else {
-      const daysLeft = Math.round((nextTerm.utc - todayUTC) / 86400000);
-      pillTerm.textContent = `${curTerm.name} · 距${nextTerm.name} ${daysLeft} 天`;
-    }
-  }
-
   const bpDate = $("#bpDate");
-  if (bpDate) bpDate.textContent = `${m}/${d} ${WD_CN[now.getDay()]}`;
-  const lc = $("#ledeCount");
-  if (lc) lc.textContent = String(TOTAL_ITEMS);
+  if (bpDate) bpDate.textContent = `${now.getMonth() + 1}/${now.getDate()} ${WD_CN[now.getDay()]}`;
 })();
 
 function saveBriefCache() {
@@ -1018,29 +882,26 @@ function apply() {
 function resetSearch() {
   searchInput.value = "";
   query = "";
-  closePal();
   syncClearBtn();
   apply();
   searchInput.focus({ preventScroll: true });
 }
 
-/* Execute explicit search click ("点击搜索是能搜索到内容的") */
+/* Execute explicit search click without any blocking dropdown overlay */
 function executeExplicitSearch() {
   const val = searchInput.value.trim().toLowerCase();
   if (!val) {
     searchInput.focus();
-    openPal();
     toast("请输入关键词（可搜工具、设计站点、域名或 AI 名词）");
     return;
   }
   query = val;
-  flatKey = null; // Force fresh render
-  closePal();     // Close floating palette so search results below are completely unobstructed
+  flatKey = null;
   apply();
   const count = countSearchMatches();
   const target = count > 0 ? $("#searchFlat") : $("#empty");
   if (target) {
-    const y = target.getBoundingClientRect().top + window.scrollY - 88;
+    const y = target.getBoundingClientRect().top + window.scrollY - 108;
     if (window.scrollY > y || y - window.scrollY > 220) {
       window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
     }
@@ -1051,226 +912,22 @@ searchInput.addEventListener("input", () => {
   query = searchInput.value.trim().toLowerCase();
   syncClearBtn();
   apply();
-  if (palOpen) renderPal();
 });
 clearBtn.addEventListener("click", resetSearch);
 searchBtn?.addEventListener("click", executeExplicitSearch);
 searchGoBtn?.addEventListener("click", executeExplicitSearch);
-
-/* ==========================================================================
-   9. Ctrl K Command Palette
-   ========================================================================== */
-const palette = $("#palette");
-const PAL_ICO = {
-  tool: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round'><polyline points='15 3 21 3 21 9'/><polyline points='9 21 3 21 3 15'/><line x1='21' y1='3' x2='14' y2='10'/><line x1='3' y1='21' x2='10' y2='14'/></svg>",
-  brief: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round'><rect x='3.5' y='5' width='17' height='14' rx='2'/><path d='M7 9.5h6M7 13h10M7 16h10'/></svg>",
-  fav: VIEW_ICONS.fav,
-  recent: VIEW_ICONS.recent,
-  all: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round'><rect x='3.4' y='4' width='7' height='7' rx='1.4'/><rect x='13.6' y='4' width='7' height='7' rx='1.4'/><rect x='3.4' y='13' width='7' height='7' rx='1.4'/><rect x='13.6' y='13' width='7' height='7' rx='1.4'/></svg>"
-};
-let palOpen = false;
-let palSel = 0;
-let palItems = [];
-
-function paintSel() {
-  const els = palette.querySelectorAll(".pal-item");
-  els.forEach((el) => el.classList.remove("sel"));
-  if (els[palSel]) els[palSel].classList.add("sel");
-}
-function runPal(i) {
-  const item = palItems[i];
-  if (!item) return;
-  if (item.type === "site") {
-    window.open(item.url, "_blank", "noopener");
-    recordRecent(item.url);
-    closePal();
-    searchInput.blur();
-  } else {
-    item.run();
-  }
-}
-function renderPal() {
-  const acts = [
-    {
-      ico: PAL_ICO.tool,
-      label: "高清放大 · 清除摩尔纹 · 格式转换",
-      dom: "Quick Studio",
-      run() {
-        exitSearch();
-        apply();
-        closePal();
-        searchInput.blur();
-        openStudioTool("upscale", true);
-      }
-    },
-    {
-      ico: PAL_ICO.brief,
-      label: "打开今日简报",
-      dom: "Daily Brief",
-      run() {
-        closePal();
-        searchInput.blur();
-        window.openBriefDrawer?.();
-      }
-    },
-    {
-      ico: PAL_ICO.fav,
-      label: "我的收藏",
-      dom: "Favorites",
-      run() {
-        exitSearch();
-        setView(viewMode === "fav" ? null : "fav");
-        closePal();
-        searchInput.blur();
-      }
-    },
-    {
-      ico: PAL_ICO.recent,
-      label: "最近使用",
-      dom: "Recent",
-      run() {
-        exitSearch();
-        setView(viewMode === "recent" ? null : "recent");
-        closePal();
-        searchInput.blur();
-      }
-    }
-  ];
-
-  const matchedTools = [];
-  const sites = [];
-  const glosHits = [];
-  if (query) {
-    const terms = query.split(/\s+/).filter(Boolean);
-    TOP_TOOLS_META.forEach((t) => {
-      const hay = `${t.name} ${t.tag} ${t.desc} ${t.keywords}`.toLowerCase();
-      if (terms.every((x) => hay.includes(x))) matchedTools.push(t);
-    });
-    for (const it of ALL) {
-      const dom = host(it.url);
-      const hay = `${it.name} ${it.desc} ${dom} ${it.extra} ${SYN[dom] || ""}`.toLowerCase();
-      if (terms.every((x) => hay.includes(x))) {
-        sites.push(it);
-        if (sites.length >= 6) break;
-      }
-    }
-    for (const g of FLAT_GLOSSARY) {
-      const hay = `${g.term} ${g.en} ${g.core} ${g.more} ${g.tag}`.toLowerCase();
-      if (terms.every((x) => hay.includes(x))) {
-        glosHits.push(g);
-        if (glosHits.length >= 4) break;
-      }
-    }
-  }
-
-  palItems = [];
-  const f = document.createDocumentFragment();
-  const mk = (parent, className, txt) => {
-    const d = document.createElement("div");
-    d.className = className;
-    d.textContent = txt;
-    parent.appendChild(d);
-    return d;
-  };
-
-  if (!query) {
-    mk(f, "pal-g", "快捷动作 · Quick Actions");
-    acts.forEach((a) => {
-      const idx = palItems.length;
-      palItems.push({ type: "act", run: a.run });
-      const d = document.createElement("div");
-      d.className = "pal-item";
-      d.innerHTML = `<span class="pico">${a.ico}</span><span>${a.label}</span><span class="pdom">${a.dom}</span>`;
-      d.addEventListener("pointerdown", (e) => e.preventDefault());
-      d.addEventListener("click", () => runPal(idx));
-      f.appendChild(d);
-    });
-  } else {
-    if (matchedTools.length) {
-      mk(f, "pal-g", "常用图像工具 · Studio");
-      matchedTools.forEach((t) => {
-        const idx = palItems.length;
-        palItems.push({
-          type: "act",
-          run() {
-            resetSearch();
-            openStudioTool(t.id, true);
-          }
-        });
-        const d = document.createElement("div");
-        d.className = "pal-item";
-        d.innerHTML = `<span class="pico">${PAL_ICO.tool}</span><span>${t.name}</span><span class="pdom">打开内置工具</span>`;
-        d.addEventListener("pointerdown", (e) => e.preventDefault());
-        d.addEventListener("click", () => runPal(idx));
-        f.appendChild(d);
-      });
-    }
-    if (sites.length) {
-      mk(f, "pal-g", "匹配站点 · Websites");
-      sites.forEach((it) => {
-        const idx = palItems.length;
-        palItems.push({ type: "site", url: it.url });
-        const d = document.createElement("div");
-        d.className = "pal-item";
-        d.innerHTML = `<span class="pico">${SEC_ICON[it.cat] || PAL_ICO.all}</span><span>${it.name}</span><span class="pdom">${host(it.url)}</span>`;
-        d.addEventListener("pointerdown", (e) => e.preventDefault());
-        d.addEventListener("click", () => runPal(idx));
-        f.appendChild(d);
-      });
-    }
-    if (glosHits.length) {
-      mk(f, "pal-g", "AI 名词解释 · Glossary");
-      glosHits.forEach((g) => {
-        const idx = palItems.length;
-        palItems.push({
-          type: "act",
-          run() {
-            closePal();
-            searchInput.blur();
-          }
-        });
-        const d = document.createElement("div");
-        d.className = "pal-item";
-        d.innerHTML = `<span class="pico">${GLOSS_ICO}</span><span>${g.term} · ${g.en}</span><span class="pdom">${g.tag}</span>`;
-        d.addEventListener("pointerdown", (e) => e.preventDefault());
-        d.addEventListener("click", () => runPal(idx));
-        f.appendChild(d);
-      });
-    }
-    if (!palItems.length) {
-      mk(f, "pal-empty", "没有匹配的内容 — 换个关键词试试");
-    }
-  }
-
-  palette.textContent = "";
-  const hint = document.createElement("div");
-  hint.className = "pal-hint";
-  hint.innerHTML = "<span>即时匹配联想（下方已同步平铺完整结果）</span><span>↑↓ 选择 · Enter 打开 · Esc 关闭</span>";
-  palette.appendChild(hint);
-  palette.appendChild(f);
-  palSel = 0;
-  paintSel();
-}
-
-function openPal() {
-  if (palOpen) return;
-  palOpen = true;
-  renderPal();
-  palette.classList.add("open");
-}
-function closePal() {
-  if (!palOpen) return;
-  palOpen = false;
-  palette.classList.remove("open");
-}
-
-searchInput.addEventListener("focus", openPal);
-document.addEventListener("pointerdown", (e) => {
-  if (palOpen && !e.target.closest(".searchwrap")) closePal();
+$("#topBrandLink")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  exitSearch();
+  if (viewMode) setView(null);
+  else apply();
+  showAllCats();
+  setNav("all");
+  window.scrollTo({ top: 0, behavior: "smooth" });
 });
 
 /* ==========================================================================
-   10. Favorites, Recent History, Custom Site Modal, Theme, Scroll Spy
+   10. Favorites, Recent History, Custom Site Modal, Scroll Spy
    ========================================================================== */
 const BY_URL = new Map(ALL.map((it) => [it.url, it]));
 let recent = {};
@@ -1445,22 +1102,9 @@ document.addEventListener("keydown", (e) => {
     searchInput.select();
     return;
   }
-  if (palOpen && (e.key === "ArrowDown" || e.key === "ArrowUp") && document.activeElement === searchInput) {
-    e.preventDefault();
-    const n = palItems.length;
-    if (n) {
-      palSel = (palSel + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
-      paintSel();
-    }
-    return;
-  }
   if (e.key === "Enter" && document.activeElement === searchInput) {
     e.preventDefault();
-    if (palOpen && palItems.length && query && palSel > 0) {
-      runPal(palSel);
-    } else {
-      executeExplicitSearch();
-    }
+    executeExplicitSearch();
     return;
   }
   if (e.key === "Escape") {
@@ -1474,13 +1118,10 @@ document.addEventListener("keydown", (e) => {
       e.preventDefault();
       resetSearch();
     } else if (document.activeElement === searchInput) {
-      closePal();
       searchInput.blur();
     } else if (query) {
       e.preventDefault();
       resetSearch();
-    } else if (palOpen) {
-      closePal();
     }
   }
 });
