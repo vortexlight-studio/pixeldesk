@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PixelDesk · 像素工坊 — 图像预处理工作台与设计导航</title>
+  <title>PixelDesk — 图像预处理工作台与设计导航</title>
   <meta name="description" content="PixelDesk 像素工坊：纯本地零上传的高清放大、清除摩尔纹、批量格式转换三大设计师常用图像工作台，结合精选设计资源导航。" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
@@ -13,7 +13,7 @@
     <!-- 左侧固定导航栏 (复刻原站侧栏结构 + 底部虚线收录按钮) -->
     <aside class="sidebar" id="sidebar" aria-label="站点导航与分类">
       <div class="sidebar-top">
-        <a href="#top" class="brand" aria-label="PixelDesk 像素工坊首页">
+        <a href="#top" class="brand" aria-label="PixelDesk 首页">
           <svg class="brand-mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
             <rect width="32" height="32" rx="9" fill="#3B6EF6"/>
             <rect x="7" y="7" width="11" height="11" rx="2.5" fill="none" stroke="#FFFFFF" stroke-width="2.2"/>
@@ -22,7 +22,7 @@
           </svg>
           <div class="brand-text">
             <span class="brand-title">PixelDesk</span>
-            <span class="brand-sub">像素工坊 · 设计导航</span>
+            <span class="brand-sub">设计工具台 · 资源导航</span>
           </div>
         </a>
         <button type="button" class="icon-close-btn mobile-close-sidebar" id="closeSidebarBtn" aria-label="关闭侧栏">
@@ -103,11 +103,20 @@
             <input
               id="globalSearch"
               type="search"
-              placeholder="搜索设计工具、无版权图库、配色或域名..."
+              placeholder="搜索工具、设计网站、域名或 AI 名词解释..."
               autocomplete="off"
-              aria-label="搜索设计导航站点"
+              aria-label="搜索设计工具、站点或 AI 名词解释"
+              aria-controls="searchDropdown"
+              aria-expanded="false"
             />
+            <button type="button" class="search-clear-btn" id="clearSearchBtn" aria-label="清空搜索" hidden>
+              <svg class="icon icon-xs" viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
             <kbd class="shortcut-key" id="shortcutHint">Ctrl K</kbd>
+            <div class="search-dropdown" id="searchDropdown" role="listbox" aria-label="实时搜索结果" hidden></div>
           </div>
 
           <div class="topbar-actions">
@@ -581,7 +590,7 @@
 
         <footer class="site-footer">
           <div class="footer-inner">
-            <span><strong>PixelDesk · 像素工坊</strong> — 设计师图像预处理与精选资源导航</span>
+            <span><strong>PixelDesk</strong> — 设计师图像预处理与精选资源导航</span>
             <span>纯本地浏览器计算 · 零上传隐私保护</span>
           </div>
         </footer>

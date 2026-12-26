@@ -6,9 +6,9 @@ import {
   encodeBMP,
   encodeStoredZip
 } from "../js/image-engine.js";
-import { DIRECTORY_CATEGORIES, CURATED_SITES } from "../js/nav-data.js";
+import { DIRECTORY_CATEGORIES, CURATED_SITES, AI_GLOSSARY } from "../js/nav-data.js";
 
-// 1. Validate directory dataset integrity
+// 1. Validate directory dataset & AI glossary integrity
 const catIds = new Set(DIRECTORY_CATEGORIES.map((c) => c.id));
 const siteIds = new Set();
 assert.ok(CURATED_SITES.length >= 40, "Expected >= 40 curated sites");
@@ -17,6 +17,10 @@ for (const site of CURATED_SITES) {
   siteIds.add(site.id);
   assert.ok(catIds.has(site.category) && site.category !== "all", `Invalid category on ${site.id}`);
   assert.match(site.url, /^https?:\/\//, `Invalid URL on ${site.id}`);
+}
+assert.ok(AI_GLOSSARY.length >= 16, "Expected >= 16 AI glossary terms");
+for (const entry of AI_GLOSSARY) {
+  assert.ok(entry.id && entry.term && entry.zh && entry.desc, `Incomplete glossary entry: ${entry.id}`);
 }
 
 // 2. Validate edge sharpening increases edge contrast without corrupting bounds

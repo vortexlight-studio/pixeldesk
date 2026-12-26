@@ -445,7 +445,7 @@ html[data-theme="dark"] .topbar {
 .search-box input {
   width: 100%;
   height: 42px;
-  padding: 0 4.2rem 0 2.5rem;
+  padding: 0 5.4rem 0 2.5rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
@@ -453,6 +453,139 @@ html[data-theme="dark"] .topbar {
   font-size: var(--fs-sm);
   box-shadow: var(--shadow-search);
   transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.search-box input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search-clear-btn {
+  position: absolute;
+  right: 4rem;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-clear-btn:hover {
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.search-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  max-height: 440px;
+  overflow-y: auto;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+  padding: 0.45rem;
+  z-index: 50;
+}
+
+.search-group-title {
+  padding: 0.35rem 0.6rem 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+}
+
+.search-result-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.65rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.search-result-item:hover,
+.search-result-item.is-focused {
+  background-color: var(--accent-soft);
+}
+
+.search-result-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #FFFFFF;
+  overflow: hidden;
+}
+
+.search-result-icon.has-favicon {
+  background-color: var(--bg-subtle) !important;
+  border: 1px solid var(--border-subtle);
+}
+
+.search-result-icon img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.search-result-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.search-result-name {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-result-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-result-badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 5px;
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.search-empty-row {
+  padding: 1.15rem 0.75rem;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
 
 .search-box input::placeholder {
@@ -1330,8 +1463,9 @@ input[type="color"] { width: 28px; height: 28px; padding: 0; border: 1px solid v
   gap: 0.75rem;
 }
 
-/* Vivid brand-colored rounded icon tile (matching Unsplash black, Pexels teal, Pixabay green, SplitShire blue) */
+/* Site Brand Favicon Tile (real favicon with vivid brand monogram fallback) */
 .site-favicon-box {
+  position: relative;
   width: 38px;
   height: 38px;
   border-radius: 10px;
@@ -1344,6 +1478,101 @@ input[type="color"] { width: 28px; height: 28px; padding: 0; border: 1px solid v
   font-size: 0.78rem;
   letter-spacing: -0.02em;
   color: #FFFFFF;
+  overflow: hidden;
+}
+
+.site-favicon-box.has-favicon {
+  background-color: var(--bg-subtle) !important;
+  border: 1px solid var(--border-subtle);
+}
+
+.site-favicon-box img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+}
+
+.site-favicon-box img.is-pending {
+  display: none;
+}
+
+/* AI Glossary Cards (matching floating white 16px card system) */
+.glossary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 1rem;
+}
+
+.glossary-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.7rem;
+  padding: 1.1rem 1.15rem;
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease;
+}
+
+.glossary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.glossary-card.is-highlighted {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.glossary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.glossary-term {
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--accent-text);
+  letter-spacing: -0.015em;
+}
+
+.glossary-group {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.glossary-zh {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 0.18rem;
+}
+
+.glossary-desc {
+  margin: 0.4rem 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.glossary-tip {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-subtle);
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
 }
 
 .site-main-link {

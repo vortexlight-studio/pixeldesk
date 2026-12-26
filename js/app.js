@@ -6,7 +6,7 @@ import {
   encodeStoredZip,
   createDemoSpecimenCanvas
 } from "./image-engine.js";
-import { DIRECTORY_CATEGORIES, CURATED_SITES } from "./nav-data.js";
+import { DIRECTORY_CATEGORIES, CURATED_SITES, AI_GLOSSARY } from "./nav-data.js";
 
 /* ==========================================================================
    Persistence & Global State
@@ -73,6 +73,37 @@ function getDomain(url) {
   } catch {
     return url;
   }
+}
+
+function attachMultiSourceFavicon(boxEl, imgEl, fallbackEl, domain) {
+  const sources = [
+    `https://favicon.im/${encodeURIComponent(domain)}?larger=true`,
+    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`,
+    `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`
+  ];
+  let idx = 0;
+
+  const tryNext = () => {
+    if (idx >= sources.length) {
+      imgEl.hidden = true;
+      fallbackEl.hidden = false;
+      boxEl.classList.remove("has-favicon");
+      return;
+    }
+    imgEl.src = sources[idx++];
+  };
+
+  imgEl.addEventListener("load", () => {
+    if (imgEl.naturalWidth >= 16 && imgEl.naturalHeight >= 16) {
+      imgEl.classList.remove("is-pending");
+      fallbackEl.hidden = true;
+      boxEl.classList.add("has-favicon");
+    } else {
+      tryNext();
+    }
+  });
+  imgEl.addEventListener("error", tryNext);
+  tryNext();
 }
 
 function getSiteBrandColor(site) {
@@ -843,8 +874,10 @@ function renderCategoryNav() {
 
   DIRECTORY_CATEGORIES.forEach((cat) => {
     const count = cat.id === "all"
-      ? allSites.length
-      : allSites.filter((s) => s.category === cat.id).length;
+      ? allSites.length + AI_GLOSSARY.length
+      : cat.id === "ai-glossary"
+        ? AI_GLOSSARY.length
+        : allSites.filter((s) => s.category === cat.id).length;
 
     const btn = document.createElement("button");
     btn.type = "button";
@@ -854,6 +887,15 @@ function renderCategoryNav() {
       state.activeCategory = cat.id;
       renderCategoryNav();
       renderDirectory();
+      const dirSec = document.querySelector(".directory-section");
+      if (dirSec && cat.id !== "all") {
+        dirSec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      const sb = $("sidebar");
+      if (sb.classList.contains("is-open")) {
+        sb.classList.remove("is-open");
+        $("sidebarBackdrop").hidden = true;
+      }
     });
     nav.appendChild(btn);
   });
@@ -861,7 +903,7 @@ function renderCategoryNav() {
   // Populate category select in Add Custom Site dialog
   const sel = $("siteCategorySelect");
   if (!sel.options.length) {
-    DIRECTORY_CATEGORIES.filter((c) => c.id !== "all").forEach((cat) => {
+    DIRECTORY_CATEGORIES.filter((c) => c.id !== "all" && c.id !== "ai-glossary").forEach((cat) => {
       const opt = document.createElement("option");
       opt.value = cat.id;
       opt.textContent = cat.name;
@@ -883,6 +925,7 @@ function createSiteCardElement(site) {
     <div>
       <div class="site-entry-top">
         <div class="site-favicon-box" style="background-color:${brandColor}">
+          <img class="is-pending" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
           <span class="favicon-mark">${specimenMark}</span>
         </div>
         <a class="site-main-link" href="${site.url}" target="_blank" rel="noopener noreferrer">
@@ -915,6 +958,13 @@ function createSiteCardElement(site) {
   article.querySelector(".site-name").textContent = site.name;
   article.querySelector(".site-desc").textContent = site.desc || domain;
   article.querySelector(".site-domain").textContent = domain;
+
+  attachMultiSourceFavicon(
+    article.querySelector(".site-favicon-box"),
+    article.querySelector("img"),
+    article.querySelector(".favicon-mark"),
+    domain
+  );
 
   const tagsWrap = article.querySelector(".site-tags");
   if (site.isCustom) {
@@ -960,12 +1010,52 @@ function createSiteCardElement(site) {
   return article;
 }
 
+function matchesGlossaryFilter(entry) {
+  if (state.activeCategory !== "all" && state.activeCategory !== "ai-glossary") {
+    return false;
+  }
+  if (state.favOnly || state.directOnly) {
+    return state.activeCategory === "ai-glossary" && !state.favOnly && !state.directOnly;
+  }
+  if (state.searchQuery) {
+    const q = state.searchQuery.toLowerCase();
+    const hay = `${entry.term} ${entry.zh} ${entry.group} ${entry.desc} ${entry.tip}`.toLowerCase();
+    return hay.includes(q);
+  }
+  return true;
+}
+
+function createGlossaryCardElement(entry) {
+  const card = document.createElement("article");
+  card.className = "glossary-card";
+  card.id = entry.id;
+  card.innerHTML = `
+    <div>
+      <div class="glossary-head">
+        <span class="glossary-term"></span>
+        <span class="glossary-group"></span>
+      </div>
+      <div class="glossary-zh"></div>
+      <p class="glossary-desc"></p>
+    </div>
+    <p class="glossary-tip"></p>
+  `;
+  card.querySelector(".glossary-term").textContent = entry.term;
+  card.querySelector(".glossary-group").textContent = entry.group;
+  card.querySelector(".glossary-zh").textContent = entry.zh;
+  card.querySelector(".glossary-desc").textContent = entry.desc;
+  card.querySelector(".glossary-tip").textContent = entry.tip;
+  return card;
+}
+
 function renderDirectory() {
   const container = $("directoryContainer");
   const allSites = getAllSites();
-  const filtered = allSites.filter(matchesSiteFilter);
+  const filteredSites = allSites.filter(matchesSiteFilter);
+  const filteredGlossary = AI_GLOSSARY.filter(matchesGlossaryFilter);
+  const totalMatches = filteredSites.length + filteredGlossary.length;
 
-  $("directoryTotalCount").textContent = `${filtered.length}`;
+  $("directoryTotalCount").textContent = `${totalMatches}`;
   $("favCountBadge").textContent = String(state.favorites.size);
   $("filterFavOnly").classList.toggle("is-active", state.favOnly);
   $("filterFavOnly").setAttribute("aria-pressed", String(state.favOnly));
@@ -973,16 +1063,40 @@ function renderDirectory() {
   $("filterDirectOnly").setAttribute("aria-pressed", String(state.directOnly));
 
   container.innerHTML = "";
-  $("directoryEmptyState").hidden = filtered.length > 0;
+  $("directoryEmptyState").hidden = totalMatches > 0;
 
-  if (!filtered.length) return;
+  if (!totalMatches) return;
 
   const groupsToRender = state.activeCategory === "all"
     ? DIRECTORY_CATEGORIES.filter((c) => c.id !== "all")
     : DIRECTORY_CATEGORIES.filter((c) => c.id === state.activeCategory);
 
   groupsToRender.forEach((cat) => {
-    const items = filtered.filter((s) => s.category === cat.id);
+    if (cat.id === "ai-glossary") {
+      if (!filteredGlossary.length) return;
+      const section = document.createElement("div");
+      section.className = "cat-group";
+      section.id = "section-ai-glossary";
+
+      const header = document.createElement("div");
+      header.className = "cat-group-header";
+      header.innerHTML = `
+        <h3 class="cat-group-title">${cat.name}</h3>
+        <span class="cat-group-line" aria-hidden="true"></span>
+        <span class="cat-group-meta">${String(filteredGlossary.length).padStart(2, "0")}</span>
+      `;
+
+      const grid = document.createElement("div");
+      grid.className = "glossary-grid";
+      filteredGlossary.forEach((entry) => grid.appendChild(createGlossaryCardElement(entry)));
+
+      section.appendChild(header);
+      section.appendChild(grid);
+      container.appendChild(section);
+      return;
+    }
+
+    const items = filteredSites.filter((s) => s.category === cat.id);
     if (!items.length) return;
 
     const section = document.createElement("div");
@@ -1004,6 +1118,171 @@ function renderDirectory() {
     section.appendChild(grid);
     container.appendChild(section);
   });
+}
+
+/* ==========================================================================
+   Instant Search Dropdown (Tools + Sites + AI Glossary)
+   ========================================================================== */
+const BUILTIN_TOOLS = [
+  { id: "upscale", name: "高清放大", sub: "2×/3×/4× 边缘锐化重采样 · 分屏对比与放大镜", keywords: "高清放大 超分 锐化 upscale 放大 清晰", badge: "置顶工具" },
+  { id: "moire", name: "清除摩尔纹", sub: "手机拍屏幕彩纹消除与印刷扫描网点抑制", keywords: "清除摩尔纹 去摩尔纹 摩尔纹 屏摄 彩纹 网点 moire", badge: "置顶工具" },
+  { id: "convert", name: "格式转换", sub: "WebP / PNG / JPG / ICO / BMP 批量本地转换打包", keywords: "格式转换 转换 webp png jpg ico bmp zip 批量 压缩", badge: "置顶工具" }
+];
+
+let searchFocusIndex = -1;
+let searchResultActions = [];
+
+function closeSearchDropdown() {
+  $("searchDropdown").hidden = true;
+  $("globalSearch").setAttribute("aria-expanded", "false");
+  searchFocusIndex = -1;
+}
+
+function renderSearchDropdown() {
+  const q = state.searchQuery.trim().toLowerCase();
+  const dropdown = $("searchDropdown");
+  $("clearSearchBtn").hidden = !q;
+
+  if (!q) {
+    closeSearchDropdown();
+    return;
+  }
+
+  const matchedTools = BUILTIN_TOOLS.filter((t) =>
+    `${t.name} ${t.sub} ${t.keywords}`.toLowerCase().includes(q)
+  );
+  const matchedSites = getAllSites().filter((s) =>
+    `${s.name} ${s.desc} ${s.url} ${(s.tags || []).join(" ")}`.toLowerCase().includes(q)
+  ).slice(0, 8);
+  const matchedTerms = AI_GLOSSARY.filter((g) =>
+    `${g.term} ${g.zh} ${g.group} ${g.desc} ${g.tip}`.toLowerCase().includes(q)
+  ).slice(0, 6);
+
+  dropdown.innerHTML = "";
+  searchResultActions = [];
+  searchFocusIndex = -1;
+
+  if (!matchedTools.length && !matchedSites.length && !matchedTerms.length) {
+    dropdown.innerHTML = `<div class="search-empty-row">未找到与「${state.searchQuery}」相关的工具、网站或 AI 名词</div>`;
+    dropdown.hidden = false;
+    $("globalSearch").setAttribute("aria-expanded", "true");
+    return;
+  }
+
+  const addGroup = (title, countText) => {
+    const g = document.createElement("div");
+    g.className = "search-group-title";
+    g.innerHTML = `<span>${title}</span><span>${countText}</span>`;
+    dropdown.appendChild(g);
+  };
+
+  if (matchedTools.length) {
+    addGroup("常用图像工作台", `${matchedTools.length}`);
+    matchedTools.forEach((tool) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-result-item";
+      btn.setAttribute("role", "option");
+      btn.innerHTML = `
+        <span class="search-result-icon" style="background-color:#3B6EF6">工</span>
+        <div class="search-result-body">
+          <div class="search-result-name"></div>
+          <div class="search-result-sub"></div>
+        </div>
+        <span class="search-result-badge">${tool.badge}</span>
+      `;
+      btn.querySelector(".search-result-name").textContent = tool.name;
+      btn.querySelector(".search-result-sub").textContent = tool.sub;
+      const run = () => {
+        switchTool(tool.id);
+        closeSearchDropdown();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+      btn.addEventListener("click", run);
+      dropdown.appendChild(btn);
+      searchResultActions.push({ el: btn, run });
+    });
+  }
+
+  if (matchedSites.length) {
+    addGroup("精选设计网站", `${matchedSites.length}`);
+    matchedSites.forEach((site) => {
+      const domain = getDomain(site.url);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-result-item";
+      btn.setAttribute("role", "option");
+      btn.innerHTML = `
+        <span class="search-result-icon" style="background-color:${getSiteBrandColor(site)}">
+          <img class="is-pending" alt="" referrerpolicy="no-referrer" />
+          <span class="favicon-mark">${getStudioSpecimenMark(site)}</span>
+        </span>
+        <div class="search-result-body">
+          <div class="search-result-name"></div>
+          <div class="search-result-sub"></div>
+        </div>
+        <span class="search-result-badge">${domain}</span>
+      `;
+      btn.querySelector(".search-result-name").textContent = site.name;
+      btn.querySelector(".search-result-sub").textContent = site.desc || domain;
+      attachMultiSourceFavicon(
+        btn.querySelector(".search-result-icon"),
+        btn.querySelector("img"),
+        btn.querySelector(".favicon-mark"),
+        domain
+      );
+      const run = () => {
+        window.open(site.url, "_blank", "noopener,noreferrer");
+        closeSearchDropdown();
+      };
+      btn.addEventListener("click", run);
+      dropdown.appendChild(btn);
+      searchResultActions.push({ el: btn, run });
+    });
+  }
+
+  if (matchedTerms.length) {
+    addGroup("AI 名词解释", `${matchedTerms.length}`);
+    matchedTerms.forEach((term) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-result-item";
+      btn.setAttribute("role", "option");
+      btn.innerHTML = `
+        <span class="search-result-icon" style="background-color:#137A56">AI</span>
+        <div class="search-result-body">
+          <div class="search-result-name"></div>
+          <div class="search-result-sub"></div>
+        </div>
+        <span class="search-result-badge">${term.group}</span>
+      `;
+      btn.querySelector(".search-result-name").textContent = `${term.term} · ${term.zh}`;
+      btn.querySelector(".search-result-sub").textContent = term.desc;
+      const run = () => {
+        state.activeCategory = "ai-glossary";
+        state.searchQuery = "";
+        $("globalSearch").value = "";
+        $("clearSearchBtn").hidden = true;
+        closeSearchDropdown();
+        renderCategoryNav();
+        renderDirectory();
+        requestAnimationFrame(() => {
+          const target = $(term.id);
+          if (target) {
+            target.scrollIntoView({ behavior: "smooth", block: "center" });
+            target.classList.add("is-highlighted");
+            setTimeout(() => target.classList.remove("is-highlighted"), 2000);
+          }
+        });
+      };
+      btn.addEventListener("click", run);
+      dropdown.appendChild(btn);
+      searchResultActions.push({ el: btn, run });
+    });
+  }
+
+  dropdown.hidden = false;
+  $("globalSearch").setAttribute("aria-expanded", "true");
 }
 
 /* ==========================================================================
@@ -1256,17 +1535,72 @@ function initEvents() {
   });
   $("downloadBatchZipBtn").addEventListener("click", downloadAllBatch);
 
-  // Directory Search & Filters
-  $("globalSearch").addEventListener("input", (e) => {
+  // Directory Search, Instant Dropdown & Keyboard Navigation
+  const searchInput = $("globalSearch");
+  searchInput.addEventListener("input", (e) => {
     state.searchQuery = e.target.value.trim();
     renderDirectory();
+    renderSearchDropdown();
+  });
+
+  searchInput.addEventListener("focus", () => {
+    if (state.searchQuery) renderSearchDropdown();
+  });
+
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeSearchDropdown();
+      searchInput.blur();
+      return;
+    }
+    if (e.key === "ArrowDown" && searchResultActions.length) {
+      e.preventDefault();
+      searchFocusIndex = (searchFocusIndex + 1) % searchResultActions.length;
+      searchResultActions.forEach((item, idx) => item.el.classList.toggle("is-focused", idx === searchFocusIndex));
+      searchResultActions[searchFocusIndex].el.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (e.key === "ArrowUp" && searchResultActions.length) {
+      e.preventDefault();
+      searchFocusIndex = (searchFocusIndex - 1 + searchResultActions.length) % searchResultActions.length;
+      searchResultActions.forEach((item, idx) => item.el.classList.toggle("is-focused", idx === searchFocusIndex));
+      searchResultActions[searchFocusIndex].el.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (searchFocusIndex >= 0 && searchResultActions[searchFocusIndex]) {
+        searchResultActions[searchFocusIndex].run();
+      } else if (searchResultActions.length === 1) {
+        searchResultActions[0].run();
+      } else if (state.searchQuery) {
+        closeSearchDropdown();
+        document.querySelector(".directory-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+  });
+
+  $("clearSearchBtn").addEventListener("click", () => {
+    state.searchQuery = "";
+    searchInput.value = "";
+    closeSearchDropdown();
+    $("clearSearchBtn").hidden = true;
+    renderDirectory();
+    searchInput.focus();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".search-box")) {
+      closeSearchDropdown();
+    }
   });
 
   window.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
-      $("globalSearch").focus();
-      $("globalSearch").select();
+      searchInput.focus();
+      searchInput.select();
+      if (state.searchQuery) renderSearchDropdown();
     }
   });
 
@@ -1286,6 +1620,8 @@ function initEvents() {
     state.favOnly = false;
     state.directOnly = false;
     $("globalSearch").value = "";
+    $("clearSearchBtn").hidden = true;
+    closeSearchDropdown();
     renderCategoryNav();
     renderDirectory();
   });
