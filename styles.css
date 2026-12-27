@@ -122,14 +122,15 @@
     -webkit-backdrop-filter:blur(28px) saturate(185%);
     border-right:1px solid rgba(37,99,235,.10);
   }
-  .brand{display:flex;align-items:center;gap:10px;margin-bottom:28px}
-  .brand .mark{
-    width:28px;height:28px;border-radius:8px;flex:0 0 28px;
-    background:linear-gradient(135deg,#2563EB,#0EA5E9);
-    display:grid;place-items:center;color:#fff;
-    font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:-.4px;
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:28px;cursor:pointer;border-radius:10px;transition:opacity .15s ease}
+  .brand:hover{opacity:.88}
+  .brand:hover .brand-logo{transform:scale(1.04);box-shadow:0 5px 14px -2px rgba(8,56,223,.38)}
+  .brand-logo{
+    width:32px;height:32px;border-radius:9px;flex:0 0 32px;display:block;object-fit:cover;
+    box-shadow:0 3px 10px -2px rgba(8,56,223,.28);
+    transition:transform .16s ease,box-shadow .16s ease;
   }
-  .brand .name{font-size:17px;font-weight:650;letter-spacing:.01em;line-height:1.2}
+  .brand .name{font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
   /* 主题切换：置于品牌行右端，右缘与下方计数列对齐 */
     display:grid;place-items:center;border-radius:7px;color:var(--ink3);transition:background .15s,color .15s}
   @supports not (backdrop-filter: blur(1px)){
@@ -1291,7 +1292,7 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   background: #FFFFFF;
-  height: 580px;
+  height: clamp(540px, calc(100vh - 350px), 720px);
 }
 .pds-stage {
   padding: 18px;
@@ -1433,7 +1434,7 @@ main {
   user-select: none;
 }
 .pds-stack { position: relative; display: inline-block; line-height: 0; max-width: 100%; max-height: 100%; }
-.pds-canvas { display: block; max-width: 100%; max-height: 450px; width: auto; height: auto; border-radius: 6px; }
+.pds-canvas { display: block; max-width: 100%; max-height: 600px; width: auto; height: auto; border-radius: 6px; }
 .pds-before-clip { position: absolute; inset: 0; overflow: hidden; clip-path: inset(0 50% 0 0); }
 .pds-tag { position: absolute; top: 8px; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; pointer-events: none; }
 .pds-tag-l { left: 8px; background: rgba(15,23,42,.75); color: #fff; }
