@@ -397,7 +397,11 @@ function relTime(t) {
   const now = new Date();
   const WD_CN = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
   const bpDate = $("#bpDate");
-  if (bpDate) bpDate.textContent = `${now.getMonth() + 1}/${now.getDate()} ${WD_CN[now.getDay()]}`;
+  if (bpDate) {
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    bpDate.textContent = `${now.getFullYear()}.${mm}.${dd} ${WD_CN[now.getDay()]}`;
+  }
 })();
 
 function saveBriefCache() {
