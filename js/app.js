@@ -585,6 +585,31 @@ function exitSearch() {
   return true;
 }
 
+/* 图像工作台（置顶三大常用工具快捷入口） */
+(function addStudioNav() {
+  const STUDIO_ICO =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2.2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="currentColor"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="10" cy="18" r="2.2" fill="currentColor"/></svg>';
+  const a = document.createElement("a");
+  a.className = "navlink navstudio";
+  a.href = "#topToolsSec";
+  a.title = "图像工作台（高清放大 / 清除摩尔纹 / 格式转换）";
+  a.innerHTML = `<span class="nico">${STUDIO_ICO}</span><span class="dot"></span><span class="ntxt">图像工作台</span><span class="cnt">3</span>`;
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    exitSearch();
+    if (viewMode) setView(null);
+    else apply();
+    openStudioTool(studio.tool || "upscale", false);
+    setNav("topToolsSec");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  navlist.appendChild(a);
+
+  const sep = document.createElement("div");
+  sep.className = "navsep";
+  navlist.appendChild(sep);
+})();
+
 /* 全部资源 */
 (function addAllNav() {
   const ALLICO =
