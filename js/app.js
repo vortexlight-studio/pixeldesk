@@ -696,8 +696,7 @@ const VIEW_ICONS = {
     if (g) window.scrollTo({ top: g.getBoundingClientRect().top + window.scrollY - 78, behavior: "smooth" });
   });
   const foot = document.querySelector(".side-foot");
-  const addsite = $("#addSiteBtn");
-  if (foot && addsite) foot.insertBefore(a, addsite);
+  if (foot) foot.appendChild(a);
 })();
 
 /* ==========================================================================
@@ -1059,62 +1058,6 @@ content.addEventListener("click", cardAction);
 $("#searchFlat")?.addEventListener("click", cardAction);
 $("#viewFav")?.addEventListener("click", cardAction);
 $("#viewRecent")?.addEventListener("click", cardAction);
-
-/* 收录自定义站点 Modal */
-(function initCustomSiteModal() {
-  const btn = $("#addSiteBtn");
-  if (!btn) return;
-  const CAT_OPTS = [
-    ["design", "设计灵感"],
-    ["asset", "素材资源"],
-    ["tool", "工具箱"],
-    ["ai", "AI 实验室"],
-    ["font", "字体字库"]
-  ];
-  const modal = document.createElement("div");
-  modal.className = "addmodal";
-  modal.hidden = true;
-  modal.innerHTML = `
-    <div class="addbox">
-      <h3>收录自定义站点</h3>
-      <p>保存到本地工作台，与内置站点同样支持搜索、图标与收藏</p>
-      <label for="cusName">站点名称</label><input id="cusName" type="text" placeholder="例如：Lapa Ninja">
-      <label for="cusUrl">网址 URL</label><input id="cusUrl" type="url" placeholder="https://">
-      <label for="cusCat">所属分类</label><select id="cusCat">${CAT_OPTS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>
-      <label for="cusDesc">一句话用途描述</label><input id="cusDesc" type="text" placeholder="精选高转化率着陆页设计灵感库">
-      <div class="addfoot">
-        <button type="button" id="cusCancel">取消</button>
-        <button type="button" class="primary" id="cusSave">保存到工作台</button>
-      </div>
-    </div>`;
-  document.body.appendChild(modal);
-  btn.addEventListener("click", () => {
-    modal.hidden = false;
-    $("#cusName").focus();
-  });
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) modal.hidden = true;
-  });
-  modal.querySelector("#cusCancel").addEventListener("click", () => {
-    modal.hidden = true;
-  });
-  modal.querySelector("#cusSave").addEventListener("click", () => {
-    const name = $("#cusName").value.trim();
-    let url = $("#cusUrl").value.trim();
-    const cat = $("#cusCat").value;
-    const desc = $("#cusDesc").value.trim();
-    if (url && !/^https?:\/\//i.test(url)) url = `https://${url}`;
-    if (!name || !/^https?:\/\//i.test(url)) {
-      toast("请填写站点名称与有效网址");
-      return;
-    }
-    let list = [];
-    try { list = JSON.parse(localStorage.getItem(LS_CUSTOM) || "[]"); } catch {}
-    list.push({ name, url, desc, cat });
-    try { localStorage.setItem(LS_CUSTOM, JSON.stringify(list)); } catch {}
-    location.reload();
-  });
-})();
 
 /* Keyboard shortcuts */
 document.addEventListener("keydown", (e) => {
