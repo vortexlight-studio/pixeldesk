@@ -1036,7 +1036,13 @@
 .sidebar {
   width: 188px !important;
   flex: 0 0 188px !important;
-  padding: 26px 14px 20px 18px !important;
+  padding: 26px 14px 16px 18px !important;
+}
+.side-foot {
+  padding-top: 12px !important;
+}
+.side-foot .navglos {
+  margin: 0 0 8px !important;
 }
 .navlink .dot,
 .navlink .cnt,
@@ -1307,7 +1313,7 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   background: #FFFFFF;
-  height: 620px;
+  height: 530px;
 }
 .pds-stage {
   padding: 18px;
@@ -1588,6 +1594,9 @@ main {
 .flat-subhead span { font-family: var(--mono); font-size: 11px; color: #64748B; }
 
 /* 4. Spacing Clearance & Unclipped Soft-Edge AI Glossary Cards */
+.cats {
+  padding-top: 22px !important;
+}
 .pane-head {
   margin-top: 58px !important;
   margin-bottom: 18px !important;

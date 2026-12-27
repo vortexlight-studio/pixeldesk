@@ -1169,6 +1169,28 @@ function prepareCards() {
 const toolbar = $("#toolbar");
 const sidebar = document.querySelector(".sidebar");
 let scrollQueued = false;
+function alignSidebarGlossary() {
+  const foot = document.querySelector(".side-foot");
+  const glosLink = foot?.querySelector(".navglos");
+  const nav = $("#navlist");
+  const bar = $("#catChips");
+  if (!foot || !glosLink || !nav || !bar || !sidebar) return;
+  if (window.innerWidth <= 860) {
+    foot.style.marginTop = "";
+    return;
+  }
+  const barRect = bar.getBoundingClientRect();
+  if (!barRect.height) return;
+  const barDocCenter = barRect.top + window.scrollY + barRect.height / 2;
+  const sideRect = sidebar.getBoundingClientRect();
+  const navBottom = nav.getBoundingClientRect().bottom - sideRect.top;
+  const footPadTop = parseFloat(getComputedStyle(foot).paddingTop) || 12;
+  const glosHalf = glosLink.offsetHeight / 2 || 20;
+  const desired = Math.round(barDocCenter - navBottom - footPadTop - glosHalf);
+  const maxFit = Math.max(24, Math.floor(sidebar.clientHeight - navBottom - foot.offsetHeight - 12));
+  foot.style.marginTop = `${Math.max(24, Math.min(desired, maxFit))}px`;
+}
+
 function syncScrollUI() {
   toTop?.classList.toggle("show", window.scrollY > 420);
   if (toolbar && sidebar) {
@@ -1188,8 +1210,20 @@ window.addEventListener(
   },
   { passive: true }
 );
-window.addEventListener("resize", syncScrollUI, { passive: true });
-if ("ResizeObserver" in window && toolbar) new ResizeObserver(syncScrollUI).observe(toolbar);
+window.addEventListener(
+  "resize",
+  () => {
+    syncScrollUI();
+    alignSidebarGlossary();
+  },
+  { passive: true }
+);
+if ("ResizeObserver" in window && toolbar) {
+  new ResizeObserver(() => {
+    syncScrollUI();
+    alignSidebarGlossary();
+  }).observe(toolbar);
+}
 
 /* ==========================================================================
    11. Top Pinned 3-Tool Local Image Studio (高清放大 · 清除摩尔纹 · 格式转换)
@@ -2039,5 +2073,6 @@ updatePinCount();
 apply();
 prepareCards();
 syncScrollUI();
+alignSidebarGlossary();
 navReady = true;
 setNav("all");
