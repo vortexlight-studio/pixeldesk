@@ -4,7 +4,8 @@ import {
   removeMoirePixels,
   encodeICO,
   encodeBMP,
-  encodeStoredZip
+  encodeStoredZip,
+  encodeImagesToPDF
 } from "../js/image-engine.js";
 import {
   DATA,
@@ -69,10 +70,17 @@ let postDiff = 0;
 for (let i = 0; i < w * h; i++) postDiff += Math.abs(moireBuf[i * 4] - moireBuf[i * 4 + 2]);
 assert.ok(postDiff < initialDiff * 0.35);
 
-// 4. Validate binary ICO, BMP, and Stored ZIP encoders
+// 4. Validate binary ICO, BMP, Stored ZIP, and PDF 1.4 encoders
 const fakePng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 assert.equal(encodeICO([{ size: 32, pngBytes: fakePng }])[2], 1);
 assert.equal(String.fromCharCode(...encodeBMP(new Uint8ClampedArray(4 * 4 * 4), 4, 4).slice(0, 2)), "BM");
 assert.equal(encodeStoredZip([{ name: "a.txt", data: new Uint8Array([65]) }])[0], 0x50);
+
+const fakeJpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+const pdf = encodeImagesToPDF([{ jpegBytes: fakeJpg, width: 800, height: 600 }]);
+const pdfText = new TextDecoder("latin1").decode(pdf);
+assert.ok(pdfText.startsWith("%PDF-1.4\n"), "PDF must start with %PDF-1.4 header");
+assert.ok(pdfText.includes("/Subtype /Image") && pdfText.includes("/DCTDecode"), "PDF must embed DCTDecode image XObject");
+assert.ok(pdfText.trim().endsWith("%%EOF"), "PDF must terminate with %%EOF");
 
 console.log(`All PixelDesk · Search World checks passed (${TOTAL_ITEMS} sites, ${Object.keys(ICONS).length} brand icons, ${glosCount} AI glossary terms).`);

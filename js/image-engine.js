@@ -456,6 +456,101 @@ export function encodeStoredZip(files) {
 }
 
 /**
+ * Dependency-free binary PDF 1.4 encoder embedding one or more JPEG image pages.
+ * @param {Array<{jpegBytes: Uint8Array, width: number, height: number, pageW?: number, pageH?: number}>} pages
+ * @returns {Uint8Array}
+ */
+export function encodeImagesToPDF(pages) {
+  const enc = new TextEncoder();
+  const chunks = [];
+  let offset = 0;
+
+  const pushStr = (s) => {
+    const b = enc.encode(s);
+    chunks.push(b);
+    offset += b.byteLength;
+  };
+  const pushBytes = (b) => {
+    chunks.push(b);
+    offset += b.byteLength;
+  };
+
+  // Header with binary marker comment
+  pushStr("%PDF-1.4\n%\xFF\xFF\xFF\xFF\n");
+
+  const objOffsets = [0]; // 1-based PDF object offsets
+  const startObj = (id) => {
+    objOffsets[id] = offset;
+    pushStr(`${id} 0 obj\n`);
+  };
+
+  // Object 1: Catalog, Object 2: Pages
+  // Each page uses 3 objects: Page (3 + i*3), Image XObject (4 + i*3), Content Stream (5 + i*3)
+  const pageIds = pages.map((_, i) => 3 + i * 3);
+
+  startObj(1);
+  pushStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+  startObj(2);
+  pushStr(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pages.length} >>\nendobj\n`);
+
+  pages.forEach((pg, i) => {
+    const pageId = 3 + i * 3;
+    const imgId = 4 + i * 3;
+    const contentId = 5 + i * 3;
+
+    // Default page size in PDF points (72pt/in; 1px ≈ 0.75pt) or supplied A4 box
+    const pw = +(pg.pageW || pg.width * 0.75).toFixed(2);
+    const ph = +(pg.pageH || pg.height * 0.75).toFixed(2);
+
+    // Fit image proportionally centered inside page box
+    const scale = Math.min(pw / pg.width, ph / pg.height);
+    const drawW = +(pg.width * scale).toFixed(2);
+    const drawH = +(pg.height * scale).toFixed(2);
+    const dx = +((pw - drawW) / 2).toFixed(2);
+    const dy = +((ph - drawH) / 2).toFixed(2);
+
+    const streamCmd = `q\n${drawW} 0 0 ${drawH} ${dx} ${dy} cm\n/Im0 Do\nQ\n`;
+    const streamBytes = enc.encode(streamCmd);
+
+    startObj(pageId);
+    pushStr(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] ` +
+      `/Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`
+    );
+
+    startObj(imgId);
+    pushStr(
+      `<< /Type /XObject /Subtype /Image /Width ${pg.width} /Height ${pg.height} ` +
+      `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.jpegBytes.byteLength} >>\nstream\n`
+    );
+    pushBytes(pg.jpegBytes);
+    pushStr("\nendstream\nendobj\n");
+
+    startObj(contentId);
+    pushStr(`<< /Length ${streamBytes.byteLength} >>\nstream\n`);
+    pushBytes(streamBytes);
+    pushStr("endstream\nendobj\n");
+  });
+
+  const xrefOffset = offset;
+  const totalObjs = 2 + pages.length * 3;
+  pushStr(`xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`);
+  for (let id = 1; id <= totalObjs; id++) {
+    pushStr(`${String(objOffsets[id]).padStart(10, "0")} 00000 n \n`);
+  }
+  pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+
+  const out = new Uint8Array(offset);
+  let pos = 0;
+  for (const c of chunks) {
+    out.set(c, pos);
+    pos += c.byteLength;
+  }
+  return out;
+}
+
+/**
  * Generates realistic synthetic specimen canvases so visitors can immediately test
  * HD Upscaling, Moiré Removal, and Batch Format Conversion in one click.
  */

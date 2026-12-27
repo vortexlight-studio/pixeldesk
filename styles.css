@@ -1032,7 +1032,43 @@
   }
 /* ==================== Reference Screenshot Exact Overrides ==================== */
 
-/* 1. Top Search Row: PixelDesk + Wide Pure-White Search Bar + Daily Brief Aligned */
+/* 1. Top Search Row: Bigger PixelDesk + Wide Pure-White Search Bar + Compact Gradient Daily Brief */
+.sidebar {
+  width: 188px !important;
+  flex: 0 0 188px !important;
+  padding: 26px 14px 20px 18px !important;
+}
+.navlink .dot,
+.navlink .cnt,
+.side-foot .navglos .dot,
+.side-foot .navglos .cnt {
+  display: none !important;
+}
+.navlink .nico,
+.side-foot .navglos .nico {
+  display: grid !important;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--ink3);
+  transition: color .15s ease;
+}
+.navlink .nico svg,
+.side-foot .navglos .nico svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.navlink:hover .nico,
+.navlink.on .nico,
+.side-foot .navglos:hover .nico,
+.side-foot .navglos.on .nico {
+  color: var(--accent);
+}
+main {
+  padding: 0 36px 110px !important;
+}
 .toolbar {
   margin-top: 20px !important;
   padding: 12px 0 10px !important;
@@ -1046,9 +1082,9 @@
 .top-brand-title {
   flex: 0 0 auto;
   font-family: "Inter Tight", var(--sans);
-  font-size: 30px;
+  font-size: 38px;
   font-weight: 800;
-  letter-spacing: -.03em;
+  letter-spacing: -.035em;
   line-height: 1;
   color: #0F172A;
   white-space: nowrap;
@@ -1056,12 +1092,29 @@
 .top-brand-title span {
   font-style: normal;
   font-weight: 300;
-  letter-spacing: -.01em;
+  letter-spacing: -.015em;
   color: #2563EB;
 }
 .top-search-row .briefpill {
   margin-left: auto;
   flex: 0 0 auto;
+  min-height: 36px;
+  height: auto;
+  gap: 8px;
+  align-items: center;
+}
+.briefpill .bp-ico {
+  width: 22px !important;
+  height: 22px !important;
+  flex: 0 0 22px !important;
+  border-radius: 0 !important;
+}
+.briefpill .bp-ico svg {
+  width: 20px !important;
+  height: 20px !important;
+}
+.briefpill .bp-title {
+  font-size: 15.5px !important;
 }
 
 /* 2. Pure White Search Box + Light Gray Placeholder + Quick Access White Pills */
@@ -1245,9 +1298,75 @@
   color: #FFFFFF;
   box-shadow: 0 4px 12px -2px rgba(37, 99, 235, .32);
 }
+.pds-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .pds-note {
   font-size: 12px;
   color: #64748B;
+}
+.pds-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.pds-expand-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.pds-expand-btn:hover {
+  border-color: #2563EB;
+  color: #2563EB;
+  background: #EFF6FF;
+}
+.pds-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  background: rgba(15, 23, 42, .42);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.pdesk-studio.is-expanded {
+  position: fixed;
+  inset: 18px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, .26);
+}
+.pdesk-studio.is-expanded .pds-body {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+.pdesk-studio.is-expanded .pds-stage,
+.pdesk-studio.is-expanded .pds-ctrl {
+  overflow-y: auto;
+}
+.pdesk-studio.is-expanded .pds-viewport {
+  min-height: 0;
+}
+.pdesk-studio.is-expanded .pds-stack,
+.pdesk-studio.is-expanded .pds-canvas {
+  max-height: calc(100vh - 178px);
+}
+.pdesk-studio.is-expanded .pds-qlist {
+  max-height: calc(100vh - 280px);
+}
+body.studio-expanded {
+  overflow: hidden;
 }
 
 .pds-body {

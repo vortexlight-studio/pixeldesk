@@ -18,6 +18,7 @@ import {
   encodeICO,
   encodeBMP,
   encodeStoredZip,
+  encodeImagesToPDF,
   createDemoSpecimenCanvas
 } from "./image-engine.js";
 
@@ -1108,6 +1109,11 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
+    if ($("#pdeskStudio")?.classList.contains("is-expanded")) {
+      e.preventDefault();
+      setStudioExpanded(false);
+      return;
+    }
     const bd = $("#briefDrawer");
     if (bd && bd.getAttribute("aria-hidden") === "false") {
       e.preventDefault();
@@ -1415,13 +1421,86 @@ async function exportSingleResult() {
   toast(`已下载 ${fn}`);
 }
 
-/* Batch Format Converter */
+function setStudioExpanded(on) {
+  const box = $("#pdeskStudio");
+  const scrim = $("#pdsScrim");
+  const btn = $("#pdsExpandBtn");
+  const txt = $("#pdsExpandTxt");
+  if (!box) return;
+  box.classList.toggle("is-expanded", on);
+  if (scrim) scrim.hidden = !on;
+  document.body.classList.toggle("studio-expanded", on);
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(on));
+    btn.querySelector(".ico-expand").hidden = on;
+    btn.querySelector(".ico-shrink").hidden = !on;
+  }
+  if (txt) txt.textContent = on ? "退出放大" : "放大工作区";
+}
+
+/* Batch Format Converter (Images + Bidirectional PDF) */
 function syncFormatUI() {
   const fmt = studio.batchFormat;
   $("#qualityGroup").hidden = fmt === "png" || fmt === "ico" || fmt === "bmp";
   $("#icoSizeGroup").hidden = fmt !== "ico";
+  $("#pdfPageGroup").hidden = fmt !== "pdf";
   $("#resizeCapGroup").hidden = fmt === "ico";
-  $("#bgFillGroup").hidden = fmt !== "jpeg" && fmt !== "bmp";
+  $("#bgFillGroup").hidden = fmt !== "jpeg" && fmt !== "bmp" && fmt !== "pdf";
+}
+
+function getPdfPageBox() {
+  const mode = $("#convertPdfPage")?.value || "fit";
+  if (mode === "a4") return { pageW: 595.28, pageH: 841.89 };
+  if (mode === "a4-land") return { pageW: 841.89, pageH: 595.28 };
+  return {};
+}
+
+async function renderCanvasToJpegBytes(src, w, h, quality, bg) {
+  const work = document.createElement("canvas");
+  work.width = w;
+  work.height = h;
+  const ctx = work.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.fillStyle = bg || "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(src, 0, 0, w, h);
+  const blob = await canvasToBlob(work, "image/jpeg", quality);
+  return { jpegBytes: new Uint8Array(await blob.arrayBuffer()), width: w, height: h };
+}
+
+let pdfjsLibPromise = null;
+async function getPdfJs() {
+  if (!pdfjsLibPromise) {
+    pdfjsLibPromise = import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.min.mjs").then((lib) => {
+      lib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs";
+      return lib;
+    });
+  }
+  return pdfjsLibPromise;
+}
+
+async function pdfFileToPageEntries(file) {
+  toast(`正在解析 PDF：${file.name}...`);
+  const pdfjs = await getPdfJs();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const doc = await pdfjs.getDocument({ data }).promise;
+  const maxPages = Math.min(doc.numPages, 30);
+  const pages = [];
+  for (let p = 1; p <= maxPages; p++) {
+    const page = await doc.getPage(p);
+    const viewport = page.getViewport({ scale: 2.0 });
+    const c = document.createElement("canvas");
+    c.width = Math.round(viewport.width);
+    c.height = Math.round(viewport.height);
+    await page.render({ canvasContext: c.getContext("2d"), viewport }).promise;
+    pages.push({
+      name: `${baseName(file.name)}-p${String(p).padStart(2, "0")}.png`,
+      canvas: c,
+      origBytes: Math.round(file.size / maxPages)
+    });
+  }
+  if (doc.numPages > maxPages) toast(`PDF 共 ${doc.numPages} 页，已载入前 ${maxPages} 页`);
+  return pages;
 }
 
 async function convertOneItem(item) {
@@ -1437,6 +1516,17 @@ async function convertOneItem(item) {
     const r = maxDim / Math.max(w, h);
     w = Math.max(1, Math.round(w * r));
     h = Math.max(1, Math.round(h * r));
+  }
+
+  if (fmt === "pdf") {
+    const jpg = await renderCanvasToJpegBytes(src, w, h, quality, bg);
+    const pdfBytes = encodeImagesToPDF([{ ...jpg, ...getPdfPageBox() }]);
+    item.outBlob = new Blob([pdfBytes], { type: "application/pdf" });
+    item.outBytes = pdfBytes.byteLength;
+    item.outExt = "pdf";
+    item.outName = `${baseName(item.name)}.pdf`;
+    item._pdfPage = jpg;
+    return;
   }
 
   if (fmt === "ico") {
@@ -1522,42 +1612,60 @@ function renderBatchList() {
     list.appendChild(li);
   });
 
-  $("#batchSummaryText").textContent = `共 ${studio.batchItems.length} 张 · ${formatBytes(origSum)} → ${formatBytes(outSum)}`;
+  $("#batchSummaryText").textContent = `共 ${studio.batchItems.length} 项 · ${formatBytes(origSum)} → ${formatBytes(outSum)}`;
   $("#downloadBatchBtnText").textContent =
     studio.batchItems.length === 1
       ? `下载 .${studio.batchItems[0].outExt.toUpperCase()}`
-      : `打包下载全部 ${studio.batchItems.length} 张 (ZIP)`;
+      : `打包下载全部 ${studio.batchItems.length} 项 (ZIP)`;
+  const mergeBtn = $("#mergePdfBtn");
+  if (mergeBtn) mergeBtn.hidden = !(studio.batchFormat === "pdf" && studio.batchItems.length >= 2);
 }
 
 async function addBatchFiles(files) {
-  const valid = [...files].filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|svg|bmp|gif|avif)$/i.test(f.name));
-  if (!valid.length) {
-    toast("未识别到支持的图片格式");
-    return;
+  const list = [...files];
+  if (!list.length) return;
+  let added = 0;
+
+  const pushCanvasEntry = async (name, sc, origBytes) => {
+    const tc = document.createElement("canvas");
+    tc.width = 76;
+    tc.height = 76;
+    tc.getContext("2d").drawImage(sc, 0, 0, 76, 76);
+    const tb = await canvasToBlob(tc, "image/webp", 0.8);
+    const item = {
+      id: `${Date.now()}_${Math.random()}`,
+      name: name || "image.png",
+      sourceCanvas: sc,
+      origBytes: origBytes || 0,
+      thumbUrl: URL.createObjectURL(tb),
+      outBlob: null,
+      outBytes: 0,
+      outExt: studio.batchFormat,
+      outName: ""
+    };
+    await convertOneItem(item);
+    studio.batchItems.push(item);
+    added++;
+  };
+
+  for (const f of list) {
+    const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+    const isImg = f.type.startsWith("image/") || /\.(png|jpe?g|webp|svg|bmp|gif|avif)$/i.test(f.name);
+    if (isPdf) {
+      try {
+        const pages = await pdfFileToPageEntries(f);
+        for (const pg of pages) await pushCanvasEntry(pg.name, pg.canvas, pg.origBytes);
+      } catch {
+        toast("PDF 解析需要网络加载 pdf.js，离线时可使用下方 Smallpdf / PDF24");
+      }
+    } else if (isImg) {
+      try {
+        const sc = await fileToCanvas(f);
+        await pushCanvasEntry(f.name, sc, f.size);
+      } catch {}
+    }
   }
-  for (const f of valid) {
-    try {
-      const sc = await fileToCanvas(f);
-      const tc = document.createElement("canvas");
-      tc.width = 76;
-      tc.height = 76;
-      tc.getContext("2d").drawImage(sc, 0, 0, 76, 76);
-      const tb = await canvasToBlob(tc, "image/webp", 0.8);
-      const item = {
-        id: `${Date.now()}_${Math.random()}`,
-        name: f.name || "image.png",
-        sourceCanvas: sc,
-        origBytes: f.size || 0,
-        thumbUrl: URL.createObjectURL(tb || f),
-        outBlob: null,
-        outBytes: 0,
-        outExt: studio.batchFormat,
-        outName: ""
-      };
-      await convertOneItem(item);
-      studio.batchItems.push(item);
-    } catch {}
-  }
+  if (!added) toast("未识别到支持的图片或 PDF 文件");
   renderBatchList();
 }
 
@@ -1574,6 +1682,11 @@ function scheduleBatchReconvert() {
   document.querySelectorAll("[data-pds-tab]").forEach((t) => {
     t.addEventListener("click", () => openStudioTool(t.dataset.pdsTab, false));
   });
+  $("#pdsExpandBtn")?.addEventListener("click", () => {
+    const isExp = $("#pdeskStudio")?.classList.contains("is-expanded");
+    setStudioExpanded(!isExp);
+  });
+  $("#pdsScrim")?.addEventListener("click", () => setStudioExpanded(false));
 
   // Single stage inputs
   $("#pickSingleBtn").addEventListener("click", (e) => {
@@ -1794,7 +1907,17 @@ function scheduleBatchReconvert() {
   });
   $("#convertMaxDim").addEventListener("change", scheduleBatchReconvert);
   $("#convertIcoSize").addEventListener("change", scheduleBatchReconvert);
+  $("#convertPdfPage")?.addEventListener("change", scheduleBatchReconvert);
   $("#convertBgColor").addEventListener("input", scheduleBatchReconvert);
+  $("#mergePdfBtn")?.addEventListener("click", async () => {
+    if (!studio.batchItems.length) return;
+    const box = getPdfPageBox();
+    const pages = studio.batchItems.map((it) => ({ ...it._pdfPage, ...box })).filter((p) => p.jpegBytes);
+    if (!pages.length) return;
+    const pdfBytes = encodeImagesToPDF(pages);
+    downloadBlob(pdfBytes, `pixeldesk-merged-${pages.length}p.pdf`, "application/pdf");
+    toast(`已合并导出 ${pages.length} 页 PDF`);
+  });
   $("#downloadBatchZipBtn").addEventListener("click", async () => {
     if (!studio.batchItems.length) return;
     if (studio.batchItems.length === 1) {

@@ -56,8 +56,14 @@
 
           <button class="briefpill" id="briefPill" title="打开今日简报" type="button">
             <span aria-hidden="true" class="bp-ico">
-              <svg aria-hidden="true" fill="currentColor" viewBox="0 0 1024 1024">
-                <path d="M895.957333 1023.914667H128.042667a127.957333 127.957333 0 0 1-127.978667-127.957334V256.042667a96 96 0 0 1 96-96h31.978667V96.064a96 96 0 0 1 96-96h703.893333a96 96 0 0 1 96 96v799.893333a127.957333 127.957333 0 0 1-127.978667 127.957334z m63.978667-927.850667c0-17.664-14.357333-32-32-32H224.042667a32 32 0 0 0-32 32v767.893333a32 32 0 0 1-64 0V224.042667H96.064a32 32 0 0 0-32 32v639.914666a64.064 64.064 0 0 0 63.978667 63.978667h767.914666a64.106667 64.106667 0 0 0 63.978667-63.978667V96.064z m-79.978667 800H623.978667a16 16 0 1 1 0-31.978667h255.978666a16 16 0 1 1 0 31.978667z m0-95.978667H623.978667a16 16 0 0 1 0-32h255.978666a16 16 0 0 1 0 32z m0-96H623.978667a16 16 0 1 1 0-31.978666h255.978666a16 16 0 0 1 0 31.978666z m0-95.978666H272.042667a15.978667 15.978667 0 1 1 0-31.978667h607.914666a16 16 0 1 1 0 31.978667z m0-95.978667H272.042667a16 16 0 1 1 0-32h607.914666a16 16 0 0 1 0 32z m-0.064-95.957333H623.914667a16 16 0 0 1 0-32h255.978666a16 16 0 0 1 0 32z m0-95.978667H623.914667a16 16 0 0 1 0-32h255.978666a16 16 0 0 1 0 32z m0-96H623.914667a16 16 0 1 1 0-32h255.978666a16 16 0 0 1 0 32zM512 416.021333H288.021333a32 32 0 0 1-31.978666-32V160.170667c0-17.664 14.314667-31.978667 31.978666-31.978667H512a32 32 0 0 1 32 31.978667v223.850666a32 32 0 0 1-32 32zM480 192.042667h-159.978667v159.978666H480V192.042667z m-207.957333 480.064H528a16 16 0 0 1 0 31.978666H272.042667a15.978667 15.978667 0 1 1 0-31.978666z m0 95.978666H528a16 16 0 0 1 0 32H272.042667a16 16 0 1 1 0-32z m0 96H528a16 16 0 1 1 0 31.978667H272.042667a15.978667 15.978667 0 1 1 0-31.978667z"/>
+              <svg aria-hidden="true" viewBox="0 0 1024 1024">
+                <defs>
+                  <linearGradient id="briefGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#2563EB"/>
+                    <stop offset="100%" stop-color="#0EA5E9"/>
+                  </linearGradient>
+                </defs>
+                <path fill="url(#briefGrad)" d="M895.957333 1023.914667H128.042667a127.957333 127.957333 0 0 1-127.978667-127.957334V256.042667a96 96 0 0 1 96-96h31.978667V96.064a96 96 0 0 1 96-96h703.893333a96 96 0 0 1 96 96v799.893333a127.957333 127.957333 0 0 1-127.978667 127.957334z m63.978667-927.850667c0-17.664-14.357333-32-32-32H224.042667a32 32 0 0 0-32 32v767.893333a32 32 0 0 1-64 0V224.042667H96.064a32 32 0 0 0-32 32v639.914666a64.064 64.064 0 0 0 63.978667 63.978667h767.914666a64.106667 64.106667 0 0 0 63.978667-63.978667V96.064z m-79.978667 800H623.978667a16 16 0 1 1 0-31.978667h255.978666a16 16 0 1 1 0 31.978667z m0-95.978667H623.978667a16 16 0 0 1 0-32h255.978666a16 16 0 0 1 0 32z m0-96H623.978667a16 16 0 1 1 0-31.978666h255.978666a16 16 0 0 1 0 31.978666z m0-95.978666H272.042667a15.978667 15.978667 0 1 1 0-31.978667h607.914666a16 16 0 1 1 0 31.978667z m0-95.978667H272.042667a16 16 0 1 1 0-32h607.914666a16 16 0 0 1 0 32z m-0.064-95.957333H623.914667a16 16 0 0 1 0-32h255.978666a16 16 0 0 1 0 32z m0-95.978667H623.914667a16 16 0 0 1 0-32h255.978666a16 16 0 0 1 0 32z m0-96H623.914667a16 16 0 1 1 0-32h255.978666a16 16 0 0 1 0 32zM512 416.021333H288.021333a32 32 0 0 1-31.978666-32V160.170667c0-17.664 14.314667-31.978667 31.978666-31.978667H512a32 32 0 0 1 32 31.978667v223.850666a32 32 0 0 1-32 32zM480 192.042667h-159.978667v159.978666H480V192.042667z m-207.957333 480.064H528a16 16 0 0 1 0 31.978666H272.042667a15.978667 15.978667 0 1 1 0-31.978666z m0 95.978666H528a16 16 0 0 1 0 32H272.042667a16 16 0 1 1 0-32z m0 96H528a16 16 0 1 1 0 31.978667H272.042667a15.978667 15.978667 0 1 1 0-31.978667z"/>
               </svg>
             </span>
             <span class="bp-body">
@@ -101,13 +107,26 @@
                 <span>格式转换</span>
               </button>
             </div>
-            <span class="pds-note">纯本地处理 · 零上传 · 支持拖入或 Ctrl/⌘+V 粘贴图片</span>
+            <div class="pds-bar-right">
+              <span class="pds-note">纯本地处理 · 零上传 · 支持 Ctrl/⌘+V</span>
+              <button type="button" class="pds-expand-btn" id="pdsExpandBtn" title="放大工具工作区" aria-pressed="false">
+                <svg class="ico-expand" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+                  <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>
+                  <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+                </svg>
+                <svg class="ico-shrink" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" hidden>
+                  <polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/>
+                  <line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>
+                </svg>
+                <span id="pdsExpandTxt">放大工作区</span>
+              </button>
+            </div>
           </div>
 
           <div class="pds-body">
             <div class="pds-stage" id="pdsStage">
               <input type="file" id="fileInputSingle" accept="image/*" hidden />
-              <input type="file" id="fileInputBatch" accept="image/*" multiple hidden />
+              <input type="file" id="fileInputBatch" accept="image/*,.pdf,application/pdf" multiple hidden />
 
               <!-- 单图引导区 -->
               <div class="pds-drop" id="emptyDropzone">
@@ -159,15 +178,15 @@
                 </div>
               </div>
 
-              <!-- 批量格式转换台 -->
+              <!-- 批量格式转换台（支持图片与 PDF 双向互转） -->
               <div class="pds-batch" id="batchStageView" hidden>
                 <div class="pds-drop pds-drop-sm" id="batchDropzone">
                   <div>
-                    <p class="pds-drop-title" style="margin:0">拖入单张或多张图片批量转换格式</p>
-                    <p class="pds-drop-sub" style="margin:2px 0 0">支持 PNG / JPG / WebP / SVG / BMP 输入，支持多尺寸 .ICO 与 ZIP 打包</p>
+                    <p class="pds-drop-title" style="margin:0">拖入图片或 PDF 文件进行批量格式转换</p>
+                    <p class="pds-drop-sub" style="margin:2px 0 0">支持 PNG / JPG / WebP / SVG / BMP 与 PDF 双向互转（支持多图合并 PDF、PDF 逐页转图）</p>
                   </div>
                   <div class="pds-btns">
-                    <button type="button" class="pds-btn-pri" id="pickBatchBtn">添加图片</button>
+                    <button type="button" class="pds-btn-pri" id="pickBatchBtn">添加图片 / PDF</button>
                     <button type="button" class="pds-btn-sec" id="loadBatchSampleBtn">载入示例队列</button>
                   </div>
                 </div>
@@ -284,9 +303,18 @@
                   <button type="button" class="pds-opt on" data-format="webp">WebP</button>
                   <button type="button" class="pds-opt" data-format="png">PNG</button>
                   <button type="button" class="pds-opt" data-format="jpeg">JPG</button>
+                  <button type="button" class="pds-opt" data-format="pdf">PDF</button>
                   <button type="button" class="pds-opt" data-format="ico">ICO</button>
                   <button type="button" class="pds-opt" data-format="bmp">BMP</button>
                 </div>
+              </div>
+              <div class="pds-field" id="pdfPageGroup" hidden>
+                <label class="pds-lbl" for="convertPdfPage">PDF 页面规格</label>
+                <select id="convertPdfPage" class="pds-select">
+                  <option value="fit">按图片原始比例自适应页面</option>
+                  <option value="a4">标准 A4 纵向居中 (595 × 842 pt)</option>
+                  <option value="a4-land">标准 A4 横向居中 (842 × 595 pt)</option>
+                </select>
               </div>
               <div class="pds-field" id="qualityGroup">
                 <label class="pds-lbl" for="convertQuality"><span>输出质量</span><output id="valConvertQuality">86%</output></label>
@@ -316,6 +344,7 @@
                 <button type="button" class="pds-btn-pri" id="downloadBatchZipBtn" disabled>
                   <span id="downloadBatchBtnText">打包下载全部 (ZIP)</span>
                 </button>
+                <button type="button" class="pds-btn-sec" id="mergePdfBtn" hidden>合并全部为单个多页 PDF</button>
               </div>
               <div class="pds-ext">
                 <div class="pds-ext-t">文档 / 矢量 / HEIC 全格式直达：</div>
@@ -450,6 +479,8 @@
     </div>
   </aside>
 
+  <!-- 放大工作区遮罩 -->
+  <div class="pds-scrim" id="pdsScrim" hidden></div>
   <div class="toast" id="toast"></div>
   <button aria-label="返回顶部" class="totop" id="toTop" title="返回顶部" type="button">
     <svg fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16">
