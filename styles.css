@@ -1081,9 +1081,9 @@ main {
 .top-brand-title {
   flex: 0 0 auto;
   font-family: "Monument Extended", "Inter Tight", var(--sans);
-  font-size: 26px;
+  font-size: 40px;
   font-weight: 800;
-  letter-spacing: -.01em;
+  letter-spacing: -.015em;
   line-height: 1;
   color: #0F172A;
   white-space: nowrap;
@@ -1091,7 +1091,7 @@ main {
 .top-brand-title span {
   font-style: normal;
   font-weight: 300;
-  letter-spacing: 0;
+  letter-spacing: -.01em;
   color: #2563EB;
 }
 .top-search-row .briefpill {
@@ -1099,45 +1099,53 @@ main {
   flex: 0 0 auto;
   display: inline-flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: stretch;
   justify-content: center;
-  min-height: 36px;
+  min-height: 40px;
   height: auto;
-  gap: 4px;
+  gap: 5px;
 }
 .briefpill .bp-top {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
 }
 .briefpill .bp-ico {
-  width: 16px !important;
-  height: 16px !important;
-  flex: 0 0 16px !important;
+  width: 22px !important;
+  height: 22px !important;
+  flex: 0 0 22px !important;
   border-radius: 0 !important;
 }
 .briefpill .bp-ico svg {
-  width: 16px !important;
-  height: 16px !important;
+  width: 22px !important;
+  height: 22px !important;
 }
 .briefpill .bp-title {
-  font-size: 16px !important;
+  font-size: 22px !important;
+  font-weight: 800 !important;
   line-height: 1 !important;
+  letter-spacing: .04em !important;
 }
 .briefpill .bp-c {
+  display: block;
+  width: 100%;
   font-family: var(--mono);
-  font-size: 11px !important;
-  letter-spacing: .02em;
+  font-size: 12.5px !important;
+  letter-spacing: .03em;
   color: var(--ink3);
-  line-height: 1.1;
+  line-height: 1.05;
+  text-align: justify;
+  text-align-last: justify;
 }
 
 /* 2. Pure White Search Box + Light Gray Placeholder + Quick Access White Pills */
 .searchwrap {
   position: relative;
-  flex: 1 1 420px !important;
-  min-width: 260px !important;
-  max-width: 720px !important;
+  flex: 1 1 320px !important;
+  min-width: 240px !important;
+  max-width: 560px !important;
   background: #FFFFFF !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
