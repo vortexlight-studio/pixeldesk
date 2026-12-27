@@ -132,12 +132,236 @@ export function enhanceUpscaledPixels(data, width, height, opts = {}) {
 }
 
 /**
+ * In-place 1D Radix-2 Cooley-Tukey FFT (length N must be power of 2).
+ */
+function fft1d(re, im, inverse = false) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      let t = re[i]; re[i] = re[j]; re[j] = t;
+      t = im[i]; im[i] = im[j]; im[j] = t;
+    }
+  }
+  const sign = inverse ? 1 : -1;
+  for (let len = 2; len <= n; len <<= 1) {
+    const half = len >> 1;
+    const ang = (sign * 2 * Math.PI) / len;
+    const wLenRe = Math.cos(ang);
+    const wLenIm = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let wRe = 1;
+      let wIm = 0;
+      for (let j = 0; j < half; j++) {
+        const u = i + j;
+        const v = u + half;
+        const tRe = re[v] * wRe - im[v] * wIm;
+        const tIm = re[v] * wIm + im[v] * wRe;
+        re[v] = re[u] - tRe;
+        im[v] = im[u] - tIm;
+        re[u] += tRe;
+        im[u] += tIm;
+        const nextWRe = wRe * wLenRe - wIm * wLenIm;
+        wIm = wRe * wLenIm + wIm * wLenRe;
+        wRe = nextWRe;
+      }
+    }
+  }
+  if (inverse) {
+    for (let i = 0; i < n; i++) {
+      re[i] /= n;
+      im[i] /= n;
+    }
+  }
+}
+
+/**
+ * 2D Overlapping-Tile FFT Frequency-Domain Notch Filter for Periodic Moiré Removal.
+ * Automatically detects off-DC periodic spectral peaks (screen grids & halftone carriers)
+ * and attenuates them with smooth conjugate-symmetric Gaussian notches while preserving
+ * DC lighting, broad gradients, and sharp axis-aligned text edges.
+ */
+export function fftNotchDemoireChannel(src, width, height, strength = 0.75) {
+  const s = Math.max(0, Math.min(1, strength));
+  if (s <= 0.02 || width < 32 || height < 32) return new Float32Array(src);
+
+  const N = 128;
+  const HALF = N >> 1;
+  const STEP = 64;
+  const win1d = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    win1d[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / N);
+  }
+  const win2d = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) win2d[y * N + x] = win1d[x] * win1d[y];
+  }
+
+  const out = new Float32Array(width * height);
+  const wSum = new Float32Array(width * height);
+
+  const re = new Float32Array(N * N);
+  const im = new Float32Array(N * N);
+  const colRe = new Float32Array(N);
+  const colIm = new Float32Array(N);
+  const logMag = new Float32Array(N * N);
+  const atten = new Float32Array(N * N);
+
+  const xs = [];
+  for (let x = 0; x < width; x += STEP) xs.push(x);
+  if (xs[xs.length - 1] + N < width) xs.push(Math.max(0, width - N));
+  const ys = [];
+  for (let y = 0; y < height; y += STEP) ys.push(y);
+  if (ys[ys.length - 1] + N < height) ys.push(Math.max(0, height - N));
+
+  const peakThresh = 1.28 - s * 0.48;
+  const notchDepth = Math.min(0.95, 0.35 + s * 0.62);
+
+  for (const ty of ys) {
+    for (const tx of xs) {
+      // 1) Compute tile mean DC to prevent low-frequency leakage
+      let mean = 0;
+      for (let y = 0; y < N; y++) {
+        const sy = Math.min(height - 1, ty + y);
+        const row = sy * width;
+        for (let x = 0; x < N; x++) {
+          const sx = Math.min(width - 1, tx + x);
+          mean += src[row + sx];
+        }
+      }
+      mean /= N * N;
+
+      for (let y = 0; y < N; y++) {
+        const sy = Math.min(height - 1, ty + y);
+        const row = sy * width;
+        const tRow = y * N;
+        for (let x = 0; x < N; x++) {
+          const sx = Math.min(width - 1, tx + x);
+          re[tRow + x] = (src[row + sx] - mean) * win2d[tRow + x];
+          im[tRow + x] = 0;
+        }
+      }
+
+      // 2) Forward 2D FFT (rows then columns)
+      for (let y = 0; y < N; y++) {
+        const off = y * N;
+        fft1d(re.subarray(off, off + N), im.subarray(off, off + N), false);
+      }
+      for (let x = 0; x < N; x++) {
+        for (let y = 0; y < N; y++) {
+          colRe[y] = re[y * N + x];
+          colIm[y] = im[y * N + x];
+        }
+        fft1d(colRe, colIm, false);
+        for (let y = 0; y < N; y++) {
+          re[y * N + x] = colRe[y];
+          im[y * N + x] = colIm[y];
+        }
+      }
+
+      // 3) Log-magnitude spectrum & automatic periodic peak detection
+      for (let i = 0; i < N * N; i++) {
+        logMag[i] = Math.log1p(Math.hypot(re[i], im[i]));
+        atten[i] = 1;
+      }
+
+      for (let v = 0; v < N; v++) {
+        const dv = v <= HALF ? v : v - N;
+        const absDv = Math.abs(dv);
+        for (let u = 0; u < N; u++) {
+          const du = u <= HALF ? u : u - N;
+          const absDu = Math.abs(du);
+          const dist2 = du * du + dv * dv;
+          if (dist2 < 25 || absDu <= 1 || absDv <= 1) continue; // Preserve DC, low-freq & H/V text edges
+
+          // Compare against surrounding ring (radius 3) to isolate sharp periodic spikes
+          let ringSum = 0;
+          let ringCnt = 0;
+          for (let oy = -3; oy <= 3; oy++) {
+            const ny = (v + oy + N) & (N - 1);
+            const nRow = ny * N;
+            for (let ox = -3; ox <= 3; ox++) {
+              if (Math.abs(ox) <= 1 && Math.abs(oy) <= 1) continue;
+              const nx = (u + ox + N) & (N - 1);
+              ringSum += logMag[nRow + nx];
+              ringCnt++;
+            }
+          }
+          const localAvg = ringSum / ringCnt;
+          const prominence = logMag[v * N + u] - localAvg;
+
+          if (prominence > peakThresh) {
+            for (let oy = -2; oy <= 2; oy++) {
+              const ny = (v + oy + N) & (N - 1);
+              const nRow = ny * N;
+              for (let ox = -2; ox <= 2; ox++) {
+                const nx = (u + ox + N) & (N - 1);
+                const r2 = ox * ox + oy * oy;
+                const g = Math.exp(-r2 / 2.2);
+                const keep = 1 - notchDepth * g;
+                const idx = nRow + nx;
+                if (keep < atten[idx]) atten[idx] = keep;
+              }
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i < N * N; i++) {
+        re[i] *= atten[i];
+        im[i] *= atten[i];
+      }
+
+      // 4) Inverse 2D FFT (columns then rows)
+      for (let x = 0; x < N; x++) {
+        for (let y = 0; y < N; y++) {
+          colRe[y] = re[y * N + x];
+          colIm[y] = im[y * N + x];
+        }
+        fft1d(colRe, colIm, true);
+        for (let y = 0; y < N; y++) {
+          re[y * N + x] = colRe[y];
+          im[y * N + x] = colIm[y];
+        }
+      }
+      for (let y = 0; y < N; y++) {
+        const off = y * N;
+        fft1d(re.subarray(off, off + N), im.subarray(off, off + N), true);
+      }
+
+      // 5) Overlap-add reconstruction
+      for (let y = 0; y < N; y++) {
+        const sy = ty + y;
+        if (sy >= height) break;
+        const row = sy * width;
+        const tRow = y * N;
+        for (let x = 0; x < N; x++) {
+          const sx = tx + x;
+          if (sx >= width) break;
+          const w = win2d[tRow + x] + 1e-4;
+          out[row + sx] += (re[tRow + x] + mean * win2d[tRow + x]) * w;
+          wSum[row + sx] += win2d[tRow + x] * w;
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < out.length; i++) {
+    out[i] = wSum[i] > 1e-6 ? out[i] / wSum[i] : src[i];
+  }
+  return out;
+}
+
+/**
  * Multi-stage Moiré Pattern Removal:
- * 1) Guided Chroma Low-Pass eliminates rainbow RGB interference from screen captures.
- * 2) Edge-Preserving Frequency-Damping Luma filter suppresses grid/halftone beat patterns
- *    while preserving text and primary structural contours.
+ * 1) 2D FFT Frequency-Domain Notch Filter strips periodic screen/halftone luminance waves.
+ * 2) Guided Chroma Low-Pass eliminates rainbow RGB interference from screen captures.
+ * 3) Edge-Preserving Spatial Luma damping suppresses residual beat ripples while protecting text.
  */
 export function removeMoirePixels(data, width, height, opts = {}) {
+  const fftStrength = (opts.fft ?? 76) / 100;
   const chromaStrength = (opts.chroma ?? 82) / 100;
   const lumaStrength = (opts.luma ?? 54) / 100;
   const radius = Math.max(1, Math.min(12, Math.round(opts.radius ?? 5)));
@@ -157,7 +381,12 @@ export function removeMoirePixels(data, width, height, opts = {}) {
     Cr[i] = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
   }
 
-  // Two-pass pyramid blur approximates clean Gaussian without ringing artifacts
+  // Stage 1: 2D FFT periodic notch suppression on luminance channel
+  const cleanY = fftStrength > 0.05 && width >= 32 && height >= 32
+    ? fftNotchDemoireChannel(Y, width, height, fftStrength)
+    : Y;
+
+  // Stage 2: Two-pass pyramid blur on chroma & residual luma
   const chromaRadius = Math.min(16, Math.max(2, Math.round(radius * 1.45)));
   let smoothCb = blurChannelFloat(Cb, width, height, chromaRadius);
   smoothCb = blurChannelFloat(smoothCb, width, height, Math.max(1, chromaRadius >> 1));
@@ -166,7 +395,7 @@ export function removeMoirePixels(data, width, height, opts = {}) {
   smoothCr = blurChannelFloat(smoothCr, width, height, Math.max(1, chromaRadius >> 1));
 
   const lumaRadius = Math.max(1, Math.round(radius * 0.75));
-  const lumaPass1 = blurChannelFloat(Y, width, height, lumaRadius);
+  const lumaPass1 = blurChannelFloat(cleanY, width, height, lumaRadius);
   const lumaPass2 = blurChannelFloat(lumaPass1, width, height, Math.max(1, lumaRadius >> 1));
 
   // Local gradient magnitude to protect true structural edges & typography
@@ -181,16 +410,16 @@ export function removeMoirePixels(data, width, height, opts = {}) {
       const i = row + x;
       const p = i * 4;
 
-      const gx = Math.abs(Y[row + Math.min(width - 1, x + 1)] - Y[row + Math.max(0, x - 1)]);
-      const gy = Math.abs(Y[dnRow + x] - Y[upRow + x]);
+      const gx = Math.abs(cleanY[row + Math.min(width - 1, x + 1)] - cleanY[row + Math.max(0, x - 1)]);
+      const gy = Math.abs(cleanY[dnRow + x] - cleanY[upRow + x]);
       const grad = (gx + gy) * 0.5;
-      const bandDiff = Math.abs(Y[i] - lumaPass2[i]);
+      const bandDiff = Math.abs(cleanY[i] - lumaPass2[i]);
 
       // Smooth step edge protection weight: 1 on periodic flat/textured regions, drops near sharp contours
       const structureRatio = (grad * 0.65 + bandDiff * 0.55) / edgeThreshold;
       const smoothMask = 1 / (1 + Math.pow(structureRatio, 2.4));
 
-      const finalY = Y[i] + (lumaPass2[i] - Y[i]) * lumaStrength * smoothMask;
+      const finalY = cleanY[i] + (lumaPass2[i] - cleanY[i]) * lumaStrength * smoothMask;
 
       // Chroma rainbow moiré has much broader spatial period than true object color edges
       const chromaEdgeGate = 1 / (1 + Math.pow(bandDiff / (edgeThreshold * 1.9), 2));

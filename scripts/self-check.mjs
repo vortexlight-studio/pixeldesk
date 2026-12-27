@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   enhanceUpscaledPixels,
+  fftNotchDemoireChannel,
   removeMoirePixels,
   encodeICO,
   encodeBMP,
@@ -82,5 +83,29 @@ const pdfText = new TextDecoder("latin1").decode(pdf);
 assert.ok(pdfText.startsWith("%PDF-1.4\n"), "PDF must start with %PDF-1.4 header");
 assert.ok(pdfText.includes("/Subtype /Image") && pdfText.includes("/DCTDecode"), "PDF must embed DCTDecode image XObject");
 assert.ok(pdfText.trim().endsWith("%%EOF"), "PDF must terminate with %%EOF");
+
+// 5. Validate 2D FFT notch filter suppresses periodic diagonal moiré wave while keeping sharp edge intact
+const fw = 128;
+const fh = 128;
+const fftIn = new Float32Array(fw * fh);
+for (let y = 0; y < fh; y++) {
+  for (let x = 0; x < fw; x++) {
+    const base = x < 64 ? 95 : 175;
+    const wave = 28 * Math.sin(2 * Math.PI * (x / 8 + y / 10));
+    fftIn[y * fw + x] = base + wave;
+  }
+}
+const fftOut = fftNotchDemoireChannel(fftIn, fw, fh, 0.85);
+let preErr = 0;
+let postErr = 0;
+for (let y = 20; y < 108; y++) {
+  for (let x = 16; x < 50; x++) {
+    preErr += Math.abs(fftIn[y * fw + x] - 95);
+    postErr += Math.abs(fftOut[y * fw + x] - 95);
+  }
+}
+assert.ok(postErr < preErr * 0.45, `2D FFT notch should suppress periodic ripple by >55% (got ${(postErr / preErr).toFixed(2)})`);
+const edgeDelta = fftOut[64 * fw + 68] - fftOut[64 * fw + 60];
+assert.ok(edgeDelta > 65, `2D FFT notch must preserve sharp edge contrast (got ${edgeDelta.toFixed(1)})`);
 
 console.log(`All PixelDesk · Search World checks passed (${TOTAL_ITEMS} sites, ${Object.keys(ICONS).length} brand icons, ${glosCount} AI glossary terms).`);

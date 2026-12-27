@@ -192,6 +192,13 @@
             <!-- 右侧参数栏：1. 高清放大 -->
             <div class="pds-ctrl" id="controls-upscale">
               <div class="pds-field">
+                <span class="pds-lbl">放大引擎</span>
+                <div class="pds-seg pds-seg-2">
+                  <button type="button" class="pds-opt on" data-upscale-engine="fast">极速锐化</button>
+                  <button type="button" class="pds-opt" data-upscale-engine="ai">AI 超分 · ESRGAN</button>
+                </div>
+              </div>
+              <div class="pds-field">
                 <span class="pds-lbl">放大倍率</span>
                 <div class="pds-seg">
                   <button type="button" class="pds-opt on" data-scale="2">2× 高清</button>
@@ -199,25 +206,32 @@
                   <button type="button" class="pds-opt" data-scale="4">4× 印刷</button>
                 </div>
               </div>
-              <div class="pds-field">
-                <span class="pds-lbl">画面预设</span>
-                <div class="pds-seg">
-                  <button type="button" class="pds-opt on" data-upscale-preset="photo">照片电商</button>
-                  <button type="button" class="pds-opt" data-upscale-preset="ui">插画截图</button>
-                  <button type="button" class="pds-opt" data-upscale-preset="text">文字图标</button>
+              <div id="upscaleFastFields" class="pds-field-group">
+                <div class="pds-field">
+                  <span class="pds-lbl">画面预设</span>
+                  <div class="pds-seg">
+                    <button type="button" class="pds-opt on" data-upscale-preset="photo">照片电商</button>
+                    <button type="button" class="pds-opt" data-upscale-preset="ui">插画截图</button>
+                    <button type="button" class="pds-opt" data-upscale-preset="text">文字图标</button>
+                  </div>
+                </div>
+                <div class="pds-field">
+                  <label class="pds-lbl" for="upscaleSharpness"><span>边缘锐化强度</span><output id="valUpscaleSharpness">58%</output></label>
+                  <input type="range" id="upscaleSharpness" min="0" max="100" value="58" />
+                </div>
+                <div class="pds-field">
+                  <label class="pds-lbl" for="upscaleDenoise"><span>噪点平滑</span><output id="valUpscaleDenoise">25%</output></label>
+                  <input type="range" id="upscaleDenoise" min="0" max="100" value="25" />
+                </div>
+                <div class="pds-field">
+                  <label class="pds-lbl" for="upscaleClarity"><span>微对比度增强</span><output id="valUpscaleClarity">18%</output></label>
+                  <input type="range" id="upscaleClarity" min="0" max="60" value="18" />
                 </div>
               </div>
-              <div class="pds-field">
-                <label class="pds-lbl" for="upscaleSharpness"><span>边缘锐化强度</span><output id="valUpscaleSharpness">58%</output></label>
-                <input type="range" id="upscaleSharpness" min="0" max="100" value="58" />
-              </div>
-              <div class="pds-field">
-                <label class="pds-lbl" for="upscaleDenoise"><span>噪点平滑</span><output id="valUpscaleDenoise">25%</output></label>
-                <input type="range" id="upscaleDenoise" min="0" max="100" value="25" />
-              </div>
-              <div class="pds-field">
-                <label class="pds-lbl" for="upscaleClarity"><span>微对比度增强</span><output id="valUpscaleClarity">18%</output></label>
-                <input type="range" id="upscaleClarity" min="0" max="60" value="18" />
+              <div id="upscaleAiInfo" class="pds-ai-box" hidden>
+                <strong>ESRGAN Slim · MIT 开源模型</strong>
+                <p>基于 TensorFlow.js + WebGL 浏览器显卡本地超分推理，零上传。首次使用按需缓存约 2 MB 权重，自动分块处理大图。</p>
+                <span class="pds-ai-status" id="upscaleAiStatus">待载入图片后自动运行 AI 超分</span>
               </div>
               <div class="pds-export">
                 <select id="upscaleOutFormat" class="pds-select" aria-label="导出格式">
@@ -249,20 +263,24 @@
                 </div>
               </div>
               <div class="pds-field">
+                <label class="pds-lbl" for="moireFft"><span>2D FFT 频域陷波</span><output id="valMoireFft">76%</output></label>
+                <input type="range" id="moireFft" min="0" max="100" value="76" />
+              </div>
+              <div class="pds-field">
                 <label class="pds-lbl" for="moireChroma"><span>彩虹色纹消除</span><output id="valMoireChroma">82%</output></label>
                 <input type="range" id="moireChroma" min="0" max="100" value="82" />
               </div>
               <div class="pds-field">
-                <label class="pds-lbl" for="moireLuma"><span>周期网格抑制</span><output id="valMoireLuma">54%</output></label>
-                <input type="range" id="moireLuma" min="0" max="100" value="54" />
+                <label class="pds-lbl" for="moireLuma"><span>空间波纹抑制</span><output id="valMoireLuma">46%</output></label>
+                <input type="range" id="moireLuma" min="0" max="100" value="46" />
               </div>
               <div class="pds-field">
                 <label class="pds-lbl" for="moireRadius"><span>滤波半径</span><output id="valMoireRadius">5 px</output></label>
                 <input type="range" id="moireRadius" min="1" max="12" value="5" />
               </div>
               <div class="pds-field">
-                <label class="pds-lbl" for="moireEdge"><span>文字与边缘保护</span><output id="valMoireEdge">70%</output></label>
-                <input type="range" id="moireEdge" min="10" max="100" value="70" />
+                <label class="pds-lbl" for="moireEdge"><span>文字与边缘保护</span><output id="valMoireEdge">74%</output></label>
+                <input type="range" id="moireEdge" min="10" max="100" value="74" />
               </div>
               <div class="pds-export">
                 <select id="moireOutFormat" class="pds-select" aria-label="导出格式">
@@ -273,11 +291,11 @@
                 <button type="button" class="pds-btn-pri" id="downloadMoireBtn" disabled>下载去纹后图片</button>
               </div>
               <div class="pds-ext">
-                <div class="pds-ext-t">在线精修与清晰化直达：</div>
+                <div class="pds-ext-t">在线 AI 去摩尔纹直达：</div>
                 <div class="pds-ext-links">
+                  <a href="https://removemoire.com/" target="_blank" rel="noopener noreferrer">RemoveMoire</a>
                   <a href="https://www.photopea.com/" target="_blank" rel="noopener noreferrer">Photopea</a>
                   <a href="https://www.topazlabs.com/" target="_blank" rel="noopener noreferrer">Topaz 修复</a>
-                  <a href="https://www.iloveimg.com/zh-cn" target="_blank" rel="noopener noreferrer">iLoveIMG</a>
                 </div>
               </div>
             </div>

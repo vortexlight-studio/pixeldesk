@@ -1200,14 +1200,15 @@ const UPSCALE_PRESETS = {
   text: { sharpness: 86, denoise: 12, clarity: 32 }
 };
 const MOIRE_PRESETS = {
-  screen: { chroma: 82, luma: 54, radius: 5, edge: 70 },
-  print: { chroma: 48, luma: 78, radius: 4, edge: 62 },
-  fabric: { chroma: 64, luma: 42, radius: 3, edge: 82 }
+  screen: { fft: 76, chroma: 82, luma: 46, radius: 5, edge: 74 },
+  print: { fft: 88, chroma: 48, luma: 68, radius: 4, edge: 66 },
+  fabric: { fft: 42, chroma: 64, luma: 38, radius: 3, edge: 82 }
 };
 
 const studio = {
   open: true,
   tool: "upscale",
+  upscaleEngine: "fast",
   sourceCanvas: null,
   resultCanvas: null,
   sourceName: "sample.png",
@@ -1323,17 +1324,148 @@ function updateSplitUI(ratio) {
   $("#tagBefore").hidden = !studio.splitEnabled;
 }
 
+const loadedScripts = new Map();
+function loadExternalScript(src) {
+  if (loadedScripts.has(src)) return loadedScripts.get(src);
+  const p = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => {
+      loadedScripts.delete(src);
+      reject(new Error(`加载失败: ${src}`));
+    };
+    document.head.appendChild(s);
+  });
+  loadedScripts.set(src, p);
+  return p;
+}
+
+const esrganInstances = new Map();
+async function getEsrganUpscaler(scale, onStatus) {
+  const s = scale === 3 ? 3 : scale === 4 ? 4 : 2;
+  if (esrganInstances.has(s)) return esrganInstances.get(s);
+
+  onStatus?.("正在加载 TensorFlow.js 与 UpscalerJS...");
+  if (!window.tf) {
+    await loadExternalScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js");
+  }
+  if (!window.Upscaler) {
+    await loadExternalScript("https://cdn.jsdelivr.net/npm/upscaler@latest/dist/browser/umd/upscaler.min.js");
+  }
+
+  const globalKey = `ESRGANSlim${s}x`;
+  if (!window[globalKey]) {
+    onStatus?.(`正在下载 ESRGAN Slim ${s}× 权重 (~2 MB)...`);
+    await loadExternalScript(`https://cdn.jsdelivr.net/npm/@upscalerjs/esrgan-slim@latest/dist/umd/${s}x.min.js`);
+  }
+  const model = window[globalKey];
+  if (!window.Upscaler || !model) {
+    throw new Error("ESRGAN Slim 模型初始化失败");
+  }
+  const inst = new window.Upscaler({ model });
+  esrganInstances.set(s, inst);
+  return inst;
+}
+
+async function upscaleWithEsrganSlim(sourceCanvas, scale, onStatus) {
+  const upscaler = await getEsrganUpscaler(scale, onStatus);
+  onStatus?.(`ESRGAN Slim ${scale}× 推理中 0%...`);
+  const result = await upscaler.upscale(sourceCanvas, {
+    output: "base64",
+    patchSize: 64,
+    padding: 4,
+    progress: (pct) => {
+      const p = Math.max(0, Math.min(100, Math.round(pct * 100)));
+      onStatus?.(`ESRGAN Slim ${scale}× 推理中 ${p}%...`);
+    }
+  });
+  if (result instanceof HTMLCanvasElement) return result;
+  const img = new Image();
+  img.decoding = "async";
+  await new Promise((res, rej) => {
+    img.onload = res;
+    img.onerror = () => rej(new Error("AI 输出解码失败"));
+    img.src = result;
+  });
+  const out = document.createElement("canvas");
+  out.width = img.naturalWidth || sourceCanvas.width * scale;
+  out.height = img.naturalHeight || sourceCanvas.height * scale;
+  out.getContext("2d").drawImage(img, 0, 0);
+  return out;
+}
+
+function renderSingleResult(out, afterLabel) {
+  studio.resultCanvas = out;
+  const afterEl = $("#afterCanvas");
+  const beforeEl = $("#beforeCanvas");
+  afterEl.width = out.width;
+  afterEl.height = out.height;
+  afterEl.getContext("2d").drawImage(out, 0, 0);
+
+  beforeEl.width = out.width;
+  beforeEl.height = out.height;
+  const bCtx = beforeEl.getContext("2d");
+  bCtx.imageSmoothingEnabled = studio.tool !== "upscale";
+  bCtx.drawImage(studio.sourceCanvas, 0, 0, out.width, out.height);
+
+  $("#tagAfter").textContent = afterLabel;
+  if (studio.tool === "upscale") $("#downloadUpscaleBtn").disabled = false;
+  else $("#downloadMoireBtn").disabled = false;
+
+  $("#metaFilename").textContent = studio.sourceName;
+  $("#metaDimensions").textContent =
+    studio.tool === "upscale"
+      ? `${studio.sourceCanvas.width}×${studio.sourceCanvas.height} → ${out.width}×${out.height}`
+      : `${out.width}×${out.height} px`;
+
+  $("#emptyDropzone").hidden = true;
+  $("#compareWorkspace").hidden = false;
+  $("#processingPill").hidden = true;
+  updateSplitUI(studio.splitRatio);
+}
+
 let procTimer = null;
 let procSeq = 0;
 function scheduleSingleProcess() {
   if (!studio.sourceCanvas || studio.tool === "convert") return;
   clearTimeout(procTimer);
-  $("#processingPill").hidden = false;
+  const pill = $("#processingPill");
+  pill.textContent = "正在处理图像像素...";
+  pill.hidden = false;
   const seq = ++procSeq;
 
   procTimer = setTimeout(() => {
-    requestAnimationFrame(() => {
+    requestAnimationFrame(async () => {
       if (seq !== procSeq || !studio.sourceCanvas) return;
+      if (studio.tool === "upscale" && studio.upscaleEngine === "ai") {
+        const aiStatus = $("#upscaleAiStatus");
+        const setMsg = (msg) => {
+          if (seq !== procSeq) return;
+          pill.textContent = msg;
+          if (aiStatus) aiStatus.textContent = msg;
+        };
+        try {
+          const out = await upscaleWithEsrganSlim(studio.sourceCanvas, studio.scale, setMsg);
+          if (seq !== procSeq || !studio.sourceCanvas) return;
+          if (aiStatus) aiStatus.textContent = `完成 · ESRGAN Slim ${studio.scale}× (${out.width}×${out.height})`;
+          renderSingleResult(out, `ESRGAN ${studio.scale}× AI`);
+        } catch (err) {
+          if (seq !== procSeq) return;
+          if (aiStatus) aiStatus.textContent = "AI 模型加载失败，已自动回退极速锐化";
+          toast("ESRGAN Slim 加载失败（请检查网络或显卡 WebGL），已回退极速锐化");
+          const out = processUpscaleCanvas(studio.sourceCanvas, studio.scale, {
+            preset: studio.upscalePreset,
+            sharpness: Number($("#upscaleSharpness").value),
+            denoise: Number($("#upscaleDenoise").value),
+            clarity: Number($("#upscaleClarity").value)
+          });
+          renderSingleResult(out, `${studio.scale}× 高清锐化`);
+        }
+        return;
+      }
+
       let out;
       if (studio.tool === "upscale") {
         out = processUpscaleCanvas(studio.sourceCanvas, studio.scale, {
@@ -1342,42 +1474,18 @@ function scheduleSingleProcess() {
           denoise: Number($("#upscaleDenoise").value),
           clarity: Number($("#upscaleClarity").value)
         });
-        $("#tagAfter").textContent = `${studio.scale}× 高清锐化`;
-        $("#downloadUpscaleBtn").disabled = false;
+        renderSingleResult(out, `${studio.scale}× 高清锐化`);
       } else {
+        pill.textContent = "2D FFT 频域分析与去摩尔纹...";
         out = processMoireCanvas(studio.sourceCanvas, {
+          fft: Number($("#moireFft")?.value ?? 76),
           chroma: Number($("#moireChroma").value),
           luma: Number($("#moireLuma").value),
           radius: Number($("#moireRadius").value),
           edge: Number($("#moireEdge").value)
         });
-        $("#tagAfter").textContent = "已去摩尔纹";
-        $("#downloadMoireBtn").disabled = false;
+        renderSingleResult(out, "FFT 频域去纹");
       }
-
-      studio.resultCanvas = out;
-      const afterEl = $("#afterCanvas");
-      const beforeEl = $("#beforeCanvas");
-      afterEl.width = out.width;
-      afterEl.height = out.height;
-      afterEl.getContext("2d").drawImage(out, 0, 0);
-
-      beforeEl.width = out.width;
-      beforeEl.height = out.height;
-      const bCtx = beforeEl.getContext("2d");
-      bCtx.imageSmoothingEnabled = studio.tool !== "upscale";
-      bCtx.drawImage(studio.sourceCanvas, 0, 0, out.width, out.height);
-
-      $("#metaFilename").textContent = studio.sourceName;
-      $("#metaDimensions").textContent =
-        studio.tool === "upscale"
-          ? `${studio.sourceCanvas.width}×${studio.sourceCanvas.height} → ${out.width}×${out.height}`
-          : `${out.width}×${out.height} px`;
-
-      $("#emptyDropzone").hidden = true;
-      $("#compareWorkspace").hidden = false;
-      $("#processingPill").hidden = true;
-      updateSplitUI(studio.splitRatio);
     });
   }, 40);
 }
@@ -1783,6 +1891,17 @@ function scheduleBatchReconvert() {
   });
 
   // Upscale & Moire parameter bindings
+  document.querySelectorAll("[data-upscale-engine]").forEach((b) => {
+    b.addEventListener("click", () => {
+      studio.upscaleEngine = b.dataset.upscaleEngine;
+      document.querySelectorAll("[data-upscale-engine]").forEach((x) => x.classList.toggle("on", x === b));
+      const isAi = studio.upscaleEngine === "ai";
+      $("#upscaleFastFields").hidden = isAi;
+      $("#upscaleAiInfo").hidden = !isAi;
+      scheduleSingleProcess();
+    });
+  });
+
   document.querySelectorAll("[data-scale]").forEach((b) => {
     b.addEventListener("click", () => {
       studio.scale = Number(b.dataset.scale);
@@ -1810,12 +1929,13 @@ function scheduleBatchReconvert() {
     ["upscaleSharpness", "valUpscaleSharpness", "%"],
     ["upscaleDenoise", "valUpscaleDenoise", "%"],
     ["upscaleClarity", "valUpscaleClarity", "%"],
+    ["moireFft", "valMoireFft", "%"],
     ["moireChroma", "valMoireChroma", "%"],
     ["moireLuma", "valMoireLuma", "%"],
     ["moireRadius", "valMoireRadius", " px"],
     ["moireEdge", "valMoireEdge", "%"]
   ].forEach(([inId, outId, u]) => {
-    $(`#${inId}`).addEventListener("input", (e) => {
+    $(`#${inId}`)?.addEventListener("input", (e) => {
       $(`#${outId}`).textContent = `${e.target.value}${u}`;
       scheduleSingleProcess();
     });
@@ -1826,10 +1946,12 @@ function scheduleBatchReconvert() {
       studio.moirePreset = b.dataset.moirePreset;
       document.querySelectorAll("[data-moire-preset]").forEach((x) => x.classList.toggle("on", x === b));
       const p = MOIRE_PRESETS[studio.moirePreset];
+      $("#moireFft").value = p.fft;
       $("#moireChroma").value = p.chroma;
       $("#moireLuma").value = p.luma;
       $("#moireRadius").value = p.radius;
       $("#moireEdge").value = p.edge;
+      $("#valMoireFft").textContent = `${p.fft}%`;
       $("#valMoireChroma").textContent = `${p.chroma}%`;
       $("#valMoireLuma").textContent = `${p.luma}%`;
       $("#valMoireRadius").textContent = `${p.radius} px`;
