@@ -1109,11 +1109,6 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
-    if ($("#pdeskStudio")?.classList.contains("is-expanded")) {
-      e.preventDefault();
-      setStudioExpanded(false);
-      return;
-    }
     const bd = $("#briefDrawer");
     if (bd && bd.getAttribute("aria-hidden") === "false") {
       e.preventDefault();
@@ -1421,23 +1416,6 @@ async function exportSingleResult() {
   toast(`已下载 ${fn}`);
 }
 
-function setStudioExpanded(on) {
-  const box = $("#pdeskStudio");
-  const scrim = $("#pdsScrim");
-  const btn = $("#pdsExpandBtn");
-  const txt = $("#pdsExpandTxt");
-  if (!box) return;
-  box.classList.toggle("is-expanded", on);
-  if (scrim) scrim.hidden = !on;
-  document.body.classList.toggle("studio-expanded", on);
-  if (btn) {
-    btn.setAttribute("aria-pressed", String(on));
-    btn.querySelector(".ico-expand").hidden = on;
-    btn.querySelector(".ico-shrink").hidden = !on;
-  }
-  if (txt) txt.textContent = on ? "退出放大" : "放大工作区";
-}
-
 /* Batch Format Converter (Images + Bidirectional PDF) */
 function syncFormatUI() {
   const fmt = studio.batchFormat;
@@ -1682,11 +1660,6 @@ function scheduleBatchReconvert() {
   document.querySelectorAll("[data-pds-tab]").forEach((t) => {
     t.addEventListener("click", () => openStudioTool(t.dataset.pdsTab, false));
   });
-  $("#pdsExpandBtn")?.addEventListener("click", () => {
-    const isExp = $("#pdeskStudio")?.classList.contains("is-expanded");
-    setStudioExpanded(!isExp);
-  });
-  $("#pdsScrim")?.addEventListener("click", () => setStudioExpanded(false));
 
   // Single stage inputs
   $("#pickSingleBtn").addEventListener("click", (e) => {
