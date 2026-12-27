@@ -1307,7 +1307,7 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   background: #FFFFFF;
-  height: 540px;
+  height: 620px;
 }
 .pds-stage {
   padding: 18px;
@@ -1449,7 +1449,7 @@ main {
   user-select: none;
 }
 .pds-stack { position: relative; display: inline-block; line-height: 0; max-width: 100%; max-height: 100%; }
-.pds-canvas { display: block; max-width: 100%; max-height: 410px; width: auto; height: auto; border-radius: 6px; }
+.pds-canvas { display: block; max-width: 100%; max-height: 490px; width: auto; height: auto; border-radius: 6px; }
 .pds-before-clip { position: absolute; inset: 0; overflow: hidden; clip-path: inset(0 50% 0 0); }
 .pds-tag { position: absolute; top: 8px; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; pointer-events: none; }
 .pds-tag-l { left: 8px; background: rgba(15,23,42,.75); color: #fff; }
