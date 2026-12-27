@@ -249,32 +249,46 @@
             <!-- 右侧参数栏：2. 清除摩尔纹 -->
             <div class="pds-ctrl" id="controls-moire" hidden>
               <div class="pds-field">
-                <span class="pds-lbl">摩尔纹场景</span>
-                <div class="pds-seg">
-                  <button type="button" class="pds-opt on" data-moire-preset="screen">手机拍屏</button>
-                  <button type="button" class="pds-opt" data-moire-preset="print">印刷网点</button>
-                  <button type="button" class="pds-opt" data-moire-preset="fabric">织物细纹</button>
+                <span class="pds-lbl">去纹引擎</span>
+                <div class="pds-seg pds-seg-2">
+                  <button type="button" class="pds-opt on" data-moire-engine="fast">极速 FFT 频域</button>
+                  <button type="button" class="pds-opt" data-moire-engine="ai">AI 去纹 · ESDNet</button>
                 </div>
               </div>
-              <div class="pds-field">
-                <label class="pds-lbl" for="moireFft"><span>2D FFT 频域陷波</span><output id="valMoireFft">76%</output></label>
-                <input type="range" id="moireFft" min="0" max="100" value="76" />
+              <div id="moireFastFields" class="pds-field-group">
+                <div class="pds-field">
+                  <span class="pds-lbl">摩尔纹场景</span>
+                  <div class="pds-seg">
+                    <button type="button" class="pds-opt on" data-moire-preset="screen">手机拍屏</button>
+                    <button type="button" class="pds-opt" data-moire-preset="print">印刷网点</button>
+                    <button type="button" class="pds-opt" data-moire-preset="fabric">织物细纹</button>
+                  </div>
+                </div>
+                <div class="pds-field">
+                  <label class="pds-lbl" for="moireFft"><span>2D FFT 频域陷波</span><output id="valMoireFft">76%</output></label>
+                  <input type="range" id="moireFft" min="0" max="100" value="76" />
+                </div>
+                <div class="pds-field">
+                  <label class="pds-lbl" for="moireChroma"><span>彩虹色纹消除</span><output id="valMoireChroma">82%</output></label>
+                  <input type="range" id="moireChroma" min="0" max="100" value="82" />
+                </div>
+                <div class="pds-field">
+                  <label class="pds-lbl" for="moireLuma"><span>空间波纹抑制</span><output id="valMoireLuma">46%</output></label>
+                  <input type="range" id="moireLuma" min="0" max="100" value="46" />
+                </div>
+                <div class="pds-field">
+                  <label class="pds-lbl" for="moireRadius"><span>滤波半径</span><output id="valMoireRadius">5 px</output></label>
+                  <input type="range" id="moireRadius" min="1" max="12" value="5" />
+                </div>
+                <div class="pds-field">
+                  <label class="pds-lbl" for="moireEdge"><span>文字与边缘保护</span><output id="valMoireEdge">74%</output></label>
+                  <input type="range" id="moireEdge" min="10" max="100" value="74" />
+                </div>
               </div>
-              <div class="pds-field">
-                <label class="pds-lbl" for="moireChroma"><span>彩虹色纹消除</span><output id="valMoireChroma">82%</output></label>
-                <input type="range" id="moireChroma" min="0" max="100" value="82" />
-              </div>
-              <div class="pds-field">
-                <label class="pds-lbl" for="moireLuma"><span>空间波纹抑制</span><output id="valMoireLuma">46%</output></label>
-                <input type="range" id="moireLuma" min="0" max="100" value="46" />
-              </div>
-              <div class="pds-field">
-                <label class="pds-lbl" for="moireRadius"><span>滤波半径</span><output id="valMoireRadius">5 px</output></label>
-                <input type="range" id="moireRadius" min="1" max="12" value="5" />
-              </div>
-              <div class="pds-field">
-                <label class="pds-lbl" for="moireEdge"><span>文字与边缘保护</span><output id="valMoireEdge">74%</output></label>
-                <input type="range" id="moireEdge" min="10" max="100" value="74" />
+              <div id="moireAiInfo" class="pds-ai-box" hidden>
+                <strong>ESDNet · ECCV 2022 开源去摩尔纹模型</strong>
+                <p>基于 ONNX Runtime Web（优先 WebGPU 显卡加速，自动兼容 WASM）纯本地推理，零上传。首次使用按需缓存 ~11.5 MB 模型权重，自动分块平铺处理大图。</p>
+                <span class="pds-ai-status" id="moireAiStatus">待载入图片后自动运行 AI 去摩尔纹</span>
               </div>
               <div class="pds-export">
                 <select id="moireOutFormat" class="pds-select" aria-label="导出格式">

@@ -1197,6 +1197,7 @@ const studio = {
   open: true,
   tool: "upscale",
   upscaleEngine: "fast",
+  moireEngine: "fast",
   sourceCanvas: null,
   resultCanvas: null,
   sourceName: "sample.png",
@@ -1384,6 +1385,169 @@ async function upscaleWithEsrganSlim(sourceCanvas, scale, onStatus) {
   return out;
 }
 
+const IS_GH_PAGES = typeof location !== "undefined" && location.hostname.endsWith("github.io");
+const ESDNET_MODEL_URLS = IS_GH_PAGES
+  ? [
+      "https://cdn.jsdelivr.net/gh/vortexlight-studio/pixeldesk@main/models/esdnet.onnx",
+      "./models/esdnet.onnx"
+    ]
+  : [
+      "./models/esdnet.onnx",
+      "https://cdn.jsdelivr.net/gh/vortexlight-studio/pixeldesk@main/models/esdnet.onnx"
+    ];
+let esdnetSessionPromise = null;
+let esdnetBackendName = "WebGPU";
+
+async function getEsdnetSession(onStatus) {
+  if (esdnetSessionPromise) return esdnetSessionPromise;
+  esdnetSessionPromise = (async () => {
+    onStatus?.("正在加载 ONNX Runtime Web...");
+    if (!window.ort) {
+      await loadExternalScript("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js");
+    }
+    const ort = window.ort;
+    if (!ort) throw new Error("ONNX Runtime Web 初始化失败");
+    ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
+
+    onStatus?.("正在下载 ESDNet 模型 (~11.5 MB)...");
+    let modelBuf = null;
+    for (const url of ESDNET_MODEL_URLS) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          modelBuf = new Uint8Array(await res.arrayBuffer());
+          break;
+        }
+      } catch {}
+    }
+    if (!modelBuf) throw new Error("ESDNet 模型下载失败");
+
+    onStatus?.("正在编译 WebGPU / WASM 推理图...");
+    const hasWebGpu = typeof navigator !== "undefined" && !!navigator.gpu;
+    if (hasWebGpu) {
+      try {
+        const sess = await ort.InferenceSession.create(modelBuf, { executionProviders: ["webgpu", "wasm"] });
+        esdnetBackendName = "WebGPU";
+        return sess;
+      } catch {}
+    }
+    esdnetBackendName = "WASM";
+    return await ort.InferenceSession.create(modelBuf, { executionProviders: ["wasm"] });
+  })().catch((err) => {
+    esdnetSessionPromise = null;
+    throw err;
+  });
+  return esdnetSessionPromise;
+}
+
+async function demoireWithEsdnet(sourceCanvas, onStatus, isStale) {
+  const sess = await getEsdnetSession(onStatus);
+  const ort = window.ort;
+  const w = sourceCanvas.width;
+  const h = sourceCanvas.height;
+  const srcCtx = sourceCanvas.getContext("2d", { willReadFrequently: true });
+  const srcRgba = srcCtx.getImageData(0, 0, w, h).data;
+
+  const TILE = 256;
+  const OVERLAP = 32;
+  const STEP = TILE - OVERLAP;
+  const xs = [];
+  for (let x = 0; x < w; x += STEP) {
+    const start = Math.max(0, Math.min(x, w - TILE));
+    if (!xs.length || xs[xs.length - 1] !== start) xs.push(start);
+    if (start + TILE >= w) break;
+  }
+  const ys = [];
+  for (let y = 0; y < h; y += STEP) {
+    const start = Math.max(0, Math.min(y, h - TILE));
+    if (!ys.length || ys[ys.length - 1] !== start) ys.push(start);
+    if (start + TILE >= h) break;
+  }
+
+  const accR = new Float32Array(w * h);
+  const accG = new Float32Array(w * h);
+  const accB = new Float32Array(w * h);
+  const accW = new Float32Array(w * h);
+
+  const feather = new Float32Array(TILE);
+  for (let i = 0; i < TILE; i++) {
+    const edge = Math.min(i + 1, TILE - i);
+    feather[i] = edge < OVERLAP ? edge / OVERLAP : 1;
+  }
+
+  const plane = TILE * TILE;
+  const inputArr = new Float32Array(3 * plane);
+  const totalTiles = xs.length * ys.length;
+  let doneTiles = 0;
+
+  for (const ty of ys) {
+    for (const tx of xs) {
+      if (isStale?.()) return null;
+      const pct = Math.round((doneTiles / totalTiles) * 100);
+      onStatus?.(`ESDNet AI 去纹中 ${pct}% (${esdnetBackendName})...`);
+
+      for (let y = 0; y < TILE; y++) {
+        const sy = Math.min(h - 1, ty + y);
+        const sRow = sy * w;
+        const tRow = y * TILE;
+        for (let x = 0; x < TILE; x++) {
+          const sx = Math.min(w - 1, tx + x);
+          const p = (sRow + sx) * 4;
+          const idx = tRow + x;
+          inputArr[idx] = srcRgba[p] / 255;
+          inputArr[plane + idx] = srcRgba[p + 1] / 255;
+          inputArr[2 * plane + idx] = srcRgba[p + 2] / 255;
+        }
+      }
+
+      const tensor = new ort.Tensor("float32", inputArr, [1, 3, TILE, TILE]);
+      const feeds = { [sess.inputNames[0]]: tensor };
+      const results = await sess.run(feeds);
+      const outData = results[sess.outputNames[0]].data;
+      if (typeof tensor.dispose === "function") tensor.dispose();
+
+      for (let y = 0; y < TILE; y++) {
+        const sy = ty + y;
+        if (sy >= h) break;
+        const wy = (ty === 0 && y < OVERLAP) || (ty + TILE >= h && y >= TILE - OVERLAP) ? 1 : feather[y];
+        const oRow = sy * w;
+        const tRow = y * TILE;
+        for (let x = 0; x < TILE; x++) {
+          const sx = tx + x;
+          if (sx >= w) break;
+          const wx = (tx === 0 && x < OVERLAP) || (tx + TILE >= w && x >= TILE - OVERLAP) ? 1 : feather[x];
+          const wt = wx * wy;
+          const tIdx = tRow + x;
+          const oIdx = oRow + sx;
+          accR[oIdx] += outData[tIdx] * wt;
+          accG[oIdx] += outData[plane + tIdx] * wt;
+          accB[oIdx] += outData[2 * plane + tIdx] * wt;
+          accW[oIdx] += wt;
+        }
+      }
+
+      doneTiles++;
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = w;
+  outCanvas.height = h;
+  const outCtx = outCanvas.getContext("2d");
+  const outImg = outCtx.createImageData(w, h);
+  const dst = outImg.data;
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+    const inv = accW[i] > 0 ? 255 / accW[i] : 0;
+    dst[p] = Math.max(0, Math.min(255, Math.round(accR[i] * inv)));
+    dst[p + 1] = Math.max(0, Math.min(255, Math.round(accG[i] * inv)));
+    dst[p + 2] = Math.max(0, Math.min(255, Math.round(accB[i] * inv)));
+    dst[p + 3] = srcRgba[p + 3];
+  }
+  outCtx.putImageData(outImg, 0, 0);
+  return outCanvas;
+}
+
 function renderSingleResult(out, afterLabel) {
   studio.resultCanvas = out;
   const afterEl = $("#afterCanvas");
@@ -1463,6 +1627,31 @@ function scheduleSingleProcess() {
           clarity: Number($("#upscaleClarity").value)
         });
         renderSingleResult(out, `${studio.scale}× 高清锐化`);
+      } else if (studio.moireEngine === "ai") {
+        const aiStatus = $("#moireAiStatus");
+        const setMsg = (msg) => {
+          if (seq !== procSeq) return;
+          pill.textContent = msg;
+          if (aiStatus) aiStatus.textContent = msg;
+        };
+        try {
+          const aiOut = await demoireWithEsdnet(studio.sourceCanvas, setMsg, () => seq !== procSeq);
+          if (!aiOut || seq !== procSeq || !studio.sourceCanvas) return;
+          if (aiStatus) aiStatus.textContent = `完成 · ESDNet AI (${esdnetBackendName} · ${aiOut.width}×${aiOut.height})`;
+          renderSingleResult(aiOut, `ESDNet AI (${esdnetBackendName})`);
+        } catch (err) {
+          if (seq !== procSeq) return;
+          if (aiStatus) aiStatus.textContent = "AI 模型加载失败，已自动回退 FFT 频域去纹";
+          toast("ESDNet AI 模型加载失败，已自动回退 FFT 频域去纹");
+          out = processMoireCanvas(studio.sourceCanvas, {
+            fft: Number($("#moireFft")?.value ?? 76),
+            chroma: Number($("#moireChroma").value),
+            luma: Number($("#moireLuma").value),
+            radius: Number($("#moireRadius").value),
+            edge: Number($("#moireEdge").value)
+          });
+          renderSingleResult(out, "FFT 频域去纹");
+        }
       } else {
         pill.textContent = "2D FFT 频域分析与去摩尔纹...";
         out = processMoireCanvas(studio.sourceCanvas, {
@@ -1886,6 +2075,17 @@ function scheduleBatchReconvert() {
       const isAi = studio.upscaleEngine === "ai";
       $("#upscaleFastFields").hidden = isAi;
       $("#upscaleAiInfo").hidden = !isAi;
+      scheduleSingleProcess();
+    });
+  });
+
+  document.querySelectorAll("[data-moire-engine]").forEach((b) => {
+    b.addEventListener("click", () => {
+      studio.moireEngine = b.dataset.moireEngine;
+      document.querySelectorAll("[data-moire-engine]").forEach((x) => x.classList.toggle("on", x === b));
+      const isAi = studio.moireEngine === "ai";
+      $("#moireFastFields").hidden = isAi;
+      $("#moireAiInfo").hidden = !isAi;
       scheduleSingleProcess();
     });
   });
