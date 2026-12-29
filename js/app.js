@@ -1208,6 +1208,7 @@ const studio = {
   splitRatio: 0.5,
   splitEnabled: true,
   loupeEnabled: false,
+  zoom: 1,
   scale: 2,
   upscalePreset: "photo",
   moirePreset: "screen",
@@ -1391,16 +1392,39 @@ async function upscaleWithEsrganSlim(sourceCanvas, scale, onStatus) {
   return out;
 }
 
-const IS_GH_PAGES = typeof location !== "undefined" && location.hostname.endsWith("github.io");
-const ESDNET_MODEL_URLS = IS_GH_PAGES
-  ? [
-      "https://cdn.jsdelivr.net/gh/vortexlight-studio/pixeldesk@main/models/esdnet.onnx",
-      "./models/esdnet.onnx"
-    ]
-  : [
-      "./models/esdnet.onnx",
-      "https://cdn.jsdelivr.net/gh/vortexlight-studio/pixeldesk@main/models/esdnet.onnx"
-    ];
+function applyCanvasZoom(nextZoom) {
+  studio.zoom = Math.max(0.5, Math.min(4, Math.round(nextZoom * 100) / 100));
+  const vp = document.querySelector(".pds-viewport");
+  const afterEl = $("#afterCanvas");
+  const beforeEl = $("#beforeCanvas");
+  const valEl = $("#zoomResetBtn");
+  if (valEl) valEl.textContent = `${Math.round(studio.zoom * 100)}%`;
+  if (!vp || !afterEl || !beforeEl || !studio.resultCanvas) return;
+
+  if (Math.abs(studio.zoom - 1) < 0.01) {
+    vp.classList.remove("is-zoomed");
+    afterEl.style.width = "";
+    afterEl.style.height = "";
+    beforeEl.style.width = "";
+    beforeEl.style.height = "";
+    return;
+  }
+  const baseW = Math.min(vp.clientWidth - 24, studio.resultCanvas.width);
+  const baseH = Math.min(vp.clientHeight - 24, studio.resultCanvas.height);
+  const fitScale = Math.min(baseW / studio.resultCanvas.width, baseH / studio.resultCanvas.height, 1);
+  const w = Math.max(60, Math.round(studio.resultCanvas.width * fitScale * studio.zoom));
+  const h = Math.max(60, Math.round(studio.resultCanvas.height * fitScale * studio.zoom));
+  vp.classList.add("is-zoomed");
+  afterEl.style.width = `${w}px`;
+  afterEl.style.height = `${h}px`;
+  beforeEl.style.width = `${w}px`;
+  beforeEl.style.height = `${h}px`;
+}
+
+const ESDNET_MODEL_URLS = [
+  "./models/esdnet.onnx",
+  "https://cdn.jsdelivr.net/gh/vortexlight-studio/pixeldesk@main/models/esdnet.onnx"
+];
 let esdnetSessionPromise = null;
 let esdnetBackendName = "WebGPU";
 
@@ -1448,109 +1472,114 @@ async function getEsdnetSession(onStatus) {
 
 async function demoireWithEsdnet(sourceCanvas, onStatus, isStale) {
   const sess = await getEsdnetSession(onStatus);
+  if (isStale?.()) return null;
   const ort = window.ort;
-  const w = sourceCanvas.width;
-  const h = sourceCanvas.height;
-  const srcCtx = sourceCanvas.getContext("2d", { willReadFrequently: true });
-  const srcRgba = srcCtx.getImageData(0, 0, w, h).data;
+  const origW = sourceCanvas.width;
+  const origH = sourceCanvas.height;
 
-  const TILE = 256;
-  const OVERLAP = 32;
-  const STEP = TILE - OVERLAP;
-  const xs = [];
-  for (let x = 0; x < w; x += STEP) {
-    const start = Math.max(0, Math.min(x, w - TILE));
-    if (!xs.length || xs[xs.length - 1] !== start) xs.push(start);
-    if (start + TILE >= w) break;
-  }
-  const ys = [];
-  for (let y = 0; y < h; y += STEP) {
-    const start = Math.max(0, Math.min(y, h - TILE));
-    if (!ys.length || ys[ys.length - 1] !== start) ys.push(start);
-    if (start + TILE >= h) break;
-  }
+  // Full-frame single-pass inference (avoids CSAF global-pooling color blocks from tiling!)
+  // Cap inference long edge at 1024px so WebGPU finishes in ~1-3s, then transfer moire residual to full-res.
+  const MAX_INFER_EDGE = 1024;
+  const scaleDown = Math.min(1, MAX_INFER_EDGE / Math.max(origW, origH));
+  const infW = Math.max(32, Math.round(origW * scaleDown));
+  const infH = Math.max(32, Math.round(origH * scaleDown));
 
-  const accR = new Float32Array(w * h);
-  const accG = new Float32Array(w * h);
-  const accB = new Float32Array(w * h);
-  const accW = new Float32Array(w * h);
+  const workCanvas = document.createElement("canvas");
+  workCanvas.width = infW;
+  workCanvas.height = infH;
+  const wCtx = workCanvas.getContext("2d", { willReadFrequently: true });
+  wCtx.imageSmoothingQuality = "high";
+  wCtx.drawImage(sourceCanvas, 0, 0, infW, infH);
+  const infRgba = wCtx.getImageData(0, 0, infW, infH).data;
 
-  const feather = new Float32Array(TILE);
-  for (let i = 0; i < TILE; i++) {
-    const edge = Math.min(i + 1, TILE - i);
-    feather[i] = edge < OVERLAP ? edge / OVERLAP : 1;
-  }
-
-  const plane = TILE * TILE;
+  // Pad to multiple of 32 with official FHDMi mean RGB [0.3827, 0.4141, 0.3912]
+  const padW = Math.ceil(infW / 32) * 32;
+  const padH = Math.ceil(infH / 32) * 32;
+  const wPadL = Math.floor((padW - infW) / 2);
+  const hPadT = Math.floor((padH - infH) / 2);
+  const plane = padW * padH;
   const inputArr = new Float32Array(3 * plane);
-  const totalTiles = xs.length * ys.length;
-  let doneTiles = 0;
+  inputArr.fill(0.3827, 0, plane);
+  inputArr.fill(0.4141, plane, 2 * plane);
+  inputArr.fill(0.3912, 2 * plane, 3 * plane);
 
-  for (const ty of ys) {
-    for (const tx of xs) {
-      if (isStale?.()) return null;
-      const pct = Math.round((doneTiles / totalTiles) * 100);
-      onStatus?.(`ESDNet AI 去纹中 ${pct}% (${esdnetBackendName})...`);
-
-      for (let y = 0; y < TILE; y++) {
-        const sy = Math.min(h - 1, ty + y);
-        const sRow = sy * w;
-        const tRow = y * TILE;
-        for (let x = 0; x < TILE; x++) {
-          const sx = Math.min(w - 1, tx + x);
-          const p = (sRow + sx) * 4;
-          const idx = tRow + x;
-          inputArr[idx] = srcRgba[p] / 255;
-          inputArr[plane + idx] = srcRgba[p + 1] / 255;
-          inputArr[2 * plane + idx] = srcRgba[p + 2] / 255;
-        }
-      }
-
-      const tensor = new ort.Tensor("float32", inputArr, [1, 3, TILE, TILE]);
-      const feeds = { [sess.inputNames[0]]: tensor };
-      const results = await sess.run(feeds);
-      const outData = results[sess.outputNames[0]].data;
-      if (typeof tensor.dispose === "function") tensor.dispose();
-
-      for (let y = 0; y < TILE; y++) {
-        const sy = ty + y;
-        if (sy >= h) break;
-        const wy = (ty === 0 && y < OVERLAP) || (ty + TILE >= h && y >= TILE - OVERLAP) ? 1 : feather[y];
-        const oRow = sy * w;
-        const tRow = y * TILE;
-        for (let x = 0; x < TILE; x++) {
-          const sx = tx + x;
-          if (sx >= w) break;
-          const wx = (tx === 0 && x < OVERLAP) || (tx + TILE >= w && x >= TILE - OVERLAP) ? 1 : feather[x];
-          const wt = wx * wy;
-          const tIdx = tRow + x;
-          const oIdx = oRow + sx;
-          accR[oIdx] += outData[tIdx] * wt;
-          accG[oIdx] += outData[plane + tIdx] * wt;
-          accB[oIdx] += outData[2 * plane + tIdx] * wt;
-          accW[oIdx] += wt;
-        }
-      }
-
-      doneTiles++;
-      await new Promise((r) => setTimeout(r, 0));
+  for (let y = 0; y < infH; y++) {
+    const dstRow = (y + hPadT) * padW + wPadL;
+    const srcRow = y * infW;
+    for (let x = 0; x < infW; x++) {
+      const p = (srcRow + x) * 4;
+      const idx = dstRow + x;
+      inputArr[idx] = infRgba[p] / 255;
+      inputArr[plane + idx] = infRgba[p + 1] / 255;
+      inputArr[2 * plane + idx] = infRgba[p + 2] / 255;
     }
   }
 
-  const outCanvas = document.createElement("canvas");
-  outCanvas.width = w;
-  outCanvas.height = h;
-  const outCtx = outCanvas.getContext("2d");
-  const outImg = outCtx.createImageData(w, h);
-  const dst = outImg.data;
-  for (let i = 0, p = 0; i < w * h; i++, p += 4) {
-    const inv = accW[i] > 0 ? 255 / accW[i] : 0;
-    dst[p] = Math.max(0, Math.min(255, Math.round(accR[i] * inv)));
-    dst[p + 1] = Math.max(0, Math.min(255, Math.round(accG[i] * inv)));
-    dst[p + 2] = Math.max(0, Math.min(255, Math.round(accB[i] * inv)));
-    dst[p + 3] = srcRgba[p + 3];
+  onStatus?.(`ESDNet AI 全图推理中 (${infW}×${infH} · ${esdnetBackendName})...`);
+  await new Promise((r) => setTimeout(r, 0));
+  if (isStale?.()) return null;
+
+  const tensor = new ort.Tensor("float32", inputArr, [1, 3, padH, padW]);
+  const results = await sess.run({ [sess.inputNames[0]]: tensor });
+  const outData = results[sess.outputNames[0]].data;
+  if (typeof tensor.dispose === "function") tensor.dispose();
+  if (isStale?.()) return null;
+
+  // Unpad AI output at inference resolution
+  const aiCanvas = document.createElement("canvas");
+  aiCanvas.width = infW;
+  aiCanvas.height = infH;
+  const aiCtx = aiCanvas.getContext("2d", { willReadFrequently: true });
+  const aiImg = aiCtx.createImageData(infW, infH);
+  const ad = aiImg.data;
+  for (let y = 0; y < infH; y++) {
+    const sRow = (y + hPadT) * padW + wPadL;
+    const dRow = y * infW;
+    for (let x = 0; x < infW; x++) {
+      const sIdx = sRow + x;
+      const p = (dRow + x) * 4;
+      ad[p] = Math.max(0, Math.min(255, Math.round(outData[sIdx] * 255)));
+      ad[p + 1] = Math.max(0, Math.min(255, Math.round(outData[plane + sIdx] * 255)));
+      ad[p + 2] = Math.max(0, Math.min(255, Math.round(outData[2 * plane + sIdx] * 255)));
+      ad[p + 3] = infRgba[p + 3];
+    }
   }
-  outCtx.putImageData(outImg, 0, 0);
+  aiCtx.putImageData(aiImg, 0, 0);
+
+  if (scaleDown >= 0.999) return aiCanvas;
+
+  // High-res residual transfer: apply (aiClean - workIn) delta onto full-resolution source
+  // so original garment fabric, stitching, and logos stay crisp at full resolution!
+  const upAi = document.createElement("canvas");
+  upAi.width = origW;
+  upAi.height = origH;
+  const upAiCtx = upAi.getContext("2d", { willReadFrequently: true });
+  upAiCtx.imageSmoothingQuality = "high";
+  upAiCtx.drawImage(aiCanvas, 0, 0, origW, origH);
+
+  const upIn = document.createElement("canvas");
+  upIn.width = origW;
+  upIn.height = origH;
+  const upInCtx = upIn.getContext("2d", { willReadFrequently: true });
+  upInCtx.imageSmoothingQuality = "high";
+  upInCtx.drawImage(workCanvas, 0, 0, origW, origH);
+
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = origW;
+  outCanvas.height = origH;
+  const outCtx = outCanvas.getContext("2d", { willReadFrequently: true });
+  outCtx.drawImage(sourceCanvas, 0, 0);
+
+  const dstImg = outCtx.getImageData(0, 0, origW, origH);
+  const dst = dstImg.data;
+  const aBuf = upAiCtx.getImageData(0, 0, origW, origH).data;
+  const iBuf = upInCtx.getImageData(0, 0, origW, origH).data;
+  for (let p = 0; p < dst.length; p += 4) {
+    dst[p] = Math.max(0, Math.min(255, dst[p] + (aBuf[p] - iBuf[p])));
+    dst[p + 1] = Math.max(0, Math.min(255, dst[p + 1] + (aBuf[p + 1] - iBuf[p + 1])));
+    dst[p + 2] = Math.max(0, Math.min(255, dst[p + 2] + (aBuf[p + 2] - iBuf[p + 2])));
+  }
+  outCtx.putImageData(dstImg, 0, 0);
   return outCanvas;
 }
 
@@ -1583,6 +1612,7 @@ function renderSingleResult(out, afterLabel) {
   $("#processingPill").hidden = true;
   const cancelBtn = $("#cancelProcBtn");
   if (cancelBtn) cancelBtn.hidden = true;
+  applyCanvasZoom(studio.zoom);
   updateSplitUI(studio.splitRatio);
 }
 
@@ -2092,6 +2122,10 @@ function scheduleBatchReconvert() {
     await addBatchFiles([file]);
     toast("已将处理结果发送至格式转换队列");
   });
+
+  $("#zoomInBtn")?.addEventListener("click", () => applyCanvasZoom(studio.zoom + 0.25));
+  $("#zoomOutBtn")?.addEventListener("click", () => applyCanvasZoom(studio.zoom - 0.25));
+  $("#zoomResetBtn")?.addEventListener("click", () => applyCanvasZoom(1));
 
   $("#toggleSplitBtn").addEventListener("click", () => {
     studio.splitEnabled = !studio.splitEnabled;

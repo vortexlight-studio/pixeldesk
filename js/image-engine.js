@@ -189,7 +189,9 @@ export function fftNotchDemoireChannel(src, width, height, strength = 0.75) {
 
   const N = 128;
   const HALF = N >> 1;
-  const STEP = 64;
+  const STEP = 96;
+  const PAD = 3;
+  const PW = N + PAD * 2;
   const win1d = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     win1d[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / N);
@@ -207,17 +209,25 @@ export function fftNotchDemoireChannel(src, width, height, strength = 0.75) {
   const colRe = new Float32Array(N);
   const colIm = new Float32Array(N);
   const logMag = new Float32Array(N * N);
+  const sat = new Float32Array((PW + 1) * (PW + 1));
   const atten = new Float32Array(N * N);
 
   const xs = [];
-  for (let x = 0; x < width; x += STEP) xs.push(x);
-  if (xs[xs.length - 1] + N < width) xs.push(Math.max(0, width - N));
+  for (let x = 0; x < width; x += STEP) {
+    const start = Math.max(0, Math.min(x, width - N));
+    if (!xs.length || xs[xs.length - 1] !== start) xs.push(start);
+    if (start + N >= width) break;
+  }
   const ys = [];
-  for (let y = 0; y < height; y += STEP) ys.push(y);
-  if (ys[ys.length - 1] + N < height) ys.push(Math.max(0, height - N));
+  for (let y = 0; y < height; y += STEP) {
+    const start = Math.max(0, Math.min(y, height - N));
+    if (!ys.length || ys[ys.length - 1] !== start) ys.push(start);
+    if (start + N >= height) break;
+  }
 
   const peakThresh = 1.28 - s * 0.48;
   const notchDepth = Math.min(0.95, 0.35 + s * 0.62);
+  const SW = PW + 1;
 
   for (const ty of ys) {
     for (const tx of xs) {
@@ -261,35 +271,43 @@ export function fftNotchDemoireChannel(src, width, height, strength = 0.75) {
         }
       }
 
-      // 3) Log-magnitude spectrum & automatic periodic peak detection
+      // 3) Log-magnitude spectrum + O(1) 2D Summed-Area Table for fast ring-average peak detection
       for (let i = 0; i < N * N; i++) {
         logMag[i] = Math.log1p(Math.hypot(re[i], im[i]));
         atten[i] = 1;
+      }
+      sat.fill(0);
+      for (let py = 0; py < PW; py++) {
+        const sy = (py - PAD + N) & (N - 1);
+        const sRow = sy * N;
+        const satRow = (py + 1) * SW;
+        const prevRow = py * SW;
+        let rowSum = 0;
+        for (let px = 0; px < PW; px++) {
+          const sx = (px - PAD + N) & (N - 1);
+          rowSum += logMag[sRow + sx];
+          sat[satRow + px + 1] = sat[prevRow + px + 1] + rowSum;
+        }
       }
 
       for (let v = 0; v < N; v++) {
         const dv = v <= HALF ? v : v - N;
         const absDv = Math.abs(dv);
+        if (absDv <= 1) continue;
+        const cy = v + PAD;
+        const y0o = cy - 3, y1o = cy + 4;
+        const y0i = cy - 1, y1i = cy + 2;
         for (let u = 0; u < N; u++) {
           const du = u <= HALF ? u : u - N;
           const absDu = Math.abs(du);
-          const dist2 = du * du + dv * dv;
-          if (dist2 < 25 || absDu <= 1 || absDv <= 1) continue; // Preserve DC, low-freq & H/V text edges
+          if (absDu <= 1 || du * du + dv * dv < 25) continue;
 
-          // Compare against surrounding ring (radius 3) to isolate sharp periodic spikes
-          let ringSum = 0;
-          let ringCnt = 0;
-          for (let oy = -3; oy <= 3; oy++) {
-            const ny = (v + oy + N) & (N - 1);
-            const nRow = ny * N;
-            for (let ox = -3; ox <= 3; ox++) {
-              if (Math.abs(ox) <= 1 && Math.abs(oy) <= 1) continue;
-              const nx = (u + ox + N) & (N - 1);
-              ringSum += logMag[nRow + nx];
-              ringCnt++;
-            }
-          }
-          const localAvg = ringSum / ringCnt;
+          const cx = u + PAD;
+          const x0o = cx - 3, x1o = cx + 4;
+          const x0i = cx - 1, x1i = cx + 2;
+          const outer = sat[y1o * SW + x1o] - sat[y0o * SW + x1o] - sat[y1o * SW + x0o] + sat[y0o * SW + x0o];
+          const inner = sat[y1i * SW + x1i] - sat[y0i * SW + x1i] - sat[y1i * SW + x0i] + sat[y0i * SW + x0i];
+          const localAvg = (outer - inner) * 0.025; // 1 / (49 - 9) = 1/40
           const prominence = logMag[v * N + u] - localAvg;
 
           if (prominence > peakThresh) {
