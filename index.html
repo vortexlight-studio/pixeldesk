@@ -29,7 +29,7 @@
       <!-- 吸顶顶栏：左侧 PixelDesk + 中间纯白宽搜索框 + 右侧今日简报平齐；下方 QUICK ACCESS -->
       <div class="toolbar" id="toolbar">
         <div class="top-search-row">
-          <a href="#top" class="top-brand-title" id="topBrandLink">Pixel<span>Desk</span></a>
+          <h1 class="top-brand-h1"><a href="#top" class="top-brand-title" id="topBrandLink">Pixel<span>Desk</span></a></h1>
 
           <div class="searchwrap">
             <button class="search-ico-btn" id="searchBtn" type="button" title="点击搜索" aria-label="点击搜索">
@@ -48,7 +48,7 @@
             <button class="search-go-btn" id="searchGoBtn" type="button">搜索</button>
           </div>
 
-          <button class="briefpill" id="briefPill" title="打开今日简报" type="button">
+          <button class="briefpill" id="briefPill" title="打开今日简报" type="button" aria-expanded="false" aria-controls="briefDrawer">
             <span class="bp-top">
               <span aria-hidden="true" class="bp-ico">
               <svg aria-hidden="true" viewBox="0 0 1024 1024">
@@ -70,7 +70,7 @@
         <div class="qa-row" id="qaRow">
           <span class="qa-label">QUICK ACCESS:</span>
           <div class="pinrow" id="pinStrip"></div>
-          <span class="hint" id="resultHint"></span>
+          <span class="hint" id="resultHint" role="status" aria-live="polite"></span>
         </div>
       </div>
 
@@ -135,6 +135,7 @@
                   <div class="pds-btns">
                     <button type="button" class="pds-chip on" id="toggleSplitBtn">分屏对比</button>
                     <button type="button" class="pds-chip" id="toggleLoupeBtn">2.5× 放大镜</button>
+                    <button type="button" class="pds-chip" id="sendToConvertBtn" title="将当前处理结果直接发送到格式转换">发往格式转换 →</button>
                     <button type="button" class="pds-chip" id="replaceImageBtn">更换图片</button>
                   </div>
                 </div>
@@ -155,7 +156,10 @@
                     </div>
                     <canvas id="loupeCanvas" class="pds-loupe" width="168" height="168" hidden></canvas>
                   </div>
-                  <div class="pds-busy" id="processingPill" hidden>正在处理图像像素...</div>
+                  <div class="pds-busy" id="processingPill" role="status" aria-live="polite" hidden>
+                    <span id="processingMsg">正在处理图像像素...</span>
+                    <button type="button" class="pds-cancel-btn" id="cancelProcBtn" hidden>取消</button>
+                  </div>
                 </div>
               </div>
 
@@ -492,7 +496,7 @@
     </div>
   </aside>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <button aria-label="返回顶部" class="totop" id="toTop" title="返回顶部" type="button">
     <svg fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="16">
       <path d="M12 19V5"/><path d="M5 12l7-7 7 7"/>

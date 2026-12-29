@@ -71,13 +71,13 @@ const TOTAL_ITEMS = DATA.reduce((n, s) => n + s.groups.reduce((m, g) => m + g.it
    2. Toast & Clipboard Helpers
    ========================================================================== */
 let toastTimer = null;
-function toast(msg) {
+function toast(msg, durationMs = 3200) {
   const t = $("#toast");
   if (!t) return;
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
+  toastTimer = setTimeout(() => t.classList.remove("show"), durationMs);
 }
 
 function fallbackCopy(text, cb) {
@@ -1312,8 +1312,10 @@ function updateSplitUI(ratio) {
   $("#beforeClip").style.clipPath = studio.splitEnabled
     ? `inset(0 ${(100 - studio.splitRatio * 100).toFixed(2)}% 0 0)`
     : "inset(0 100% 0 0)";
-  $("#splitHandle").style.left = `${pct}%`;
-  $("#splitHandle").hidden = !studio.splitEnabled;
+  const handle = $("#splitHandle");
+  handle.style.left = `${pct}%`;
+  handle.setAttribute("aria-valuenow", String(Math.round(studio.splitRatio * 100)));
+  handle.hidden = !studio.splitEnabled;
   $("#tagBefore").hidden = !studio.splitEnabled;
 }
 
@@ -1579,6 +1581,8 @@ function renderSingleResult(out, afterLabel) {
   $("#emptyDropzone").hidden = true;
   $("#compareWorkspace").hidden = false;
   $("#processingPill").hidden = true;
+  const cancelBtn = $("#cancelProcBtn");
+  if (cancelBtn) cancelBtn.hidden = true;
   updateSplitUI(studio.splitRatio);
 }
 
@@ -1588,7 +1592,10 @@ function scheduleSingleProcess() {
   if (!studio.sourceCanvas || studio.tool === "convert") return;
   clearTimeout(procTimer);
   const pill = $("#processingPill");
-  pill.textContent = "正在处理图像像素...";
+  const msgEl = $("#processingMsg");
+  const cancelBtn = $("#cancelProcBtn");
+  if (msgEl) msgEl.textContent = "正在处理图像像素...";
+  if (cancelBtn) cancelBtn.hidden = true;
   pill.hidden = false;
   const seq = ++procSeq;
 
@@ -1596,10 +1603,11 @@ function scheduleSingleProcess() {
     requestAnimationFrame(async () => {
       if (seq !== procSeq || !studio.sourceCanvas) return;
       if (studio.tool === "upscale" && studio.upscaleEngine === "ai") {
+        if (cancelBtn) cancelBtn.hidden = false;
         const aiStatus = $("#upscaleAiStatus");
         const setMsg = (msg) => {
           if (seq !== procSeq) return;
-          pill.textContent = msg;
+          if (msgEl) msgEl.textContent = msg;
           if (aiStatus) aiStatus.textContent = msg;
         };
         try {
@@ -1610,7 +1618,7 @@ function scheduleSingleProcess() {
         } catch (err) {
           if (seq !== procSeq) return;
           if (aiStatus) aiStatus.textContent = "AI 模型加载失败，已自动回退极速锐化";
-          toast("ESRGAN Slim 加载失败（请检查网络或显卡 WebGL），已回退极速锐化");
+          toast("ESRGAN Slim 加载失败（请检查网络或显卡 WebGL），已回退极速锐化", 4800);
           const out = processUpscaleCanvas(studio.sourceCanvas, studio.scale, {
             preset: studio.upscalePreset,
             sharpness: Number($("#upscaleSharpness").value),
@@ -1632,10 +1640,11 @@ function scheduleSingleProcess() {
         });
         renderSingleResult(out, `${studio.scale}× 高清锐化`);
       } else if (studio.moireEngine === "ai") {
+        if (cancelBtn) cancelBtn.hidden = false;
         const aiStatus = $("#moireAiStatus");
         const setMsg = (msg) => {
           if (seq !== procSeq) return;
-          pill.textContent = msg;
+          if (msgEl) msgEl.textContent = msg;
           if (aiStatus) aiStatus.textContent = msg;
         };
         try {
@@ -1646,7 +1655,7 @@ function scheduleSingleProcess() {
         } catch (err) {
           if (seq !== procSeq) return;
           if (aiStatus) aiStatus.textContent = "AI 模型加载失败，已自动回退 FFT 频域去纹";
-          toast("ESDNet AI 模型加载失败，已自动回退 FFT 频域去纹");
+          toast("ESDNet AI 模型加载失败，已自动回退 FFT 频域去纹", 4800);
           out = processMoireCanvas(studio.sourceCanvas, {
             fft: Number($("#moireFft")?.value ?? 76),
             chroma: Number($("#moireChroma").value),
@@ -1657,7 +1666,7 @@ function scheduleSingleProcess() {
           renderSingleResult(out, "FFT 频域去纹");
         }
       } else {
-        pill.textContent = "2D FFT 频域分析与去摩尔纹...";
+        if (msgEl) msgEl.textContent = "2D FFT 频域分析与去摩尔纹...";
         out = processMoireCanvas(studio.sourceCanvas, {
           fft: Number($("#moireFft")?.value ?? 76),
           chroma: Number($("#moireChroma").value),
@@ -1861,7 +1870,7 @@ function renderBatchList() {
 
   let origSum = 0;
   let outSum = 0;
-  studio.batchItems.forEach((it) => {
+  studio.batchItems.forEach((it, idx) => {
     origSum += it.origBytes;
     outSum += it.outBytes;
     const li = document.createElement("li");
@@ -1873,9 +1882,15 @@ function renderBatchList() {
         <div class="pds-qstat">${formatBytes(it.origBytes)} → ${formatBytes(it.outBytes)}</div>
       </div>
       <button type="button" class="pds-chip js-dl">下载</button>
+      <button type="button" class="pds-qdel js-del" title="移除此项" aria-label="移除此项">×</button>
     `;
     li.querySelector(".pds-qname").textContent = it.outName;
     li.querySelector(".js-dl").addEventListener("click", () => downloadBlob(it.outBlob, it.outName));
+    li.querySelector(".js-del").addEventListener("click", () => {
+      URL.revokeObjectURL(it.thumbUrl);
+      studio.batchItems.splice(idx, 1);
+      renderBatchList();
+    });
     list.appendChild(li);
   });
 
@@ -1897,7 +1912,10 @@ async function addBatchFiles(files) {
     const tc = document.createElement("canvas");
     tc.width = 76;
     tc.height = 76;
-    tc.getContext("2d").drawImage(sc, 0, 0, 76, 76);
+    const side = Math.min(sc.width, sc.height);
+    const sx = Math.floor((sc.width - side) / 2);
+    const sy = Math.floor((sc.height - side) / 2);
+    tc.getContext("2d").drawImage(sc, sx, sy, side, side, 0, 0, 76, 76);
     const tb = await canvasToBlob(tc, "image/webp", 0.8);
     const item = {
       id: `${Date.now()}_${Math.random()}`,
@@ -1915,6 +1933,7 @@ async function addBatchFiles(files) {
     added++;
   };
 
+  let failed = 0;
   for (const f of list) {
     const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
     const isImg = f.type.startsWith("image/") || /\.(png|jpe?g|webp|svg|bmp|gif|avif)$/i.test(f.name);
@@ -1923,16 +1942,20 @@ async function addBatchFiles(files) {
         const pages = await pdfFileToPageEntries(f);
         for (const pg of pages) await pushCanvasEntry(pg.name, pg.canvas, pg.origBytes);
       } catch {
-        toast("PDF 解析需要网络加载 pdf.js，离线时可使用下方 Smallpdf / PDF24");
+        failed++;
+        toast("PDF 解析需要网络加载 pdf.js，离线时可使用右下角 CloudConvert / Alltoall", 4800);
       }
     } else if (isImg) {
       try {
         const sc = await fileToCanvas(f);
         await pushCanvasEntry(f.name, sc, f.size);
-      } catch {}
+      } catch {
+        failed++;
+      }
     }
   }
-  if (!added) toast("未识别到支持的图片或 PDF 文件");
+  if (!added) toast("未识别到支持的图片或 PDF 文件", 4200);
+  else if (failed > 0) toast(`已载入 ${added} 项，另有 ${failed} 个文件解析失败已跳过`, 4200);
   renderBatchList();
 }
 
@@ -2028,6 +2051,46 @@ function scheduleBatchReconvert() {
   });
   handle.addEventListener("pointerup", () => {
     dragging = false;
+  });
+  handle.addEventListener("pointercancel", () => {
+    dragging = false;
+  });
+  handle.addEventListener("lostpointercapture", () => {
+    dragging = false;
+  });
+  handle.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 0.1 : 0.02;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      updateSplitUI(studio.splitRatio - step);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      updateSplitUI(studio.splitRatio + step);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      updateSplitUI(0.02);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      updateSplitUI(0.98);
+    }
+  });
+
+  $("#cancelProcBtn")?.addEventListener("click", () => {
+    procSeq++;
+    $("#processingPill").hidden = true;
+    $("#cancelProcBtn").hidden = true;
+    toast("已取消本次 AI 推理");
+  });
+
+  $("#sendToConvertBtn")?.addEventListener("click", async () => {
+    if (!studio.resultCanvas) return;
+    const blob = await canvasToBlob(studio.resultCanvas, "image/png");
+    if (!blob) return;
+    const suffix = studio.tool === "upscale" ? `${studio.scale}x` : "demoire";
+    const file = new File([blob], `${baseName(studio.sourceName)}-${suffix}.png`, { type: "image/png" });
+    openStudioTool("convert", false);
+    await addBatchFiles([file]);
+    toast("已将处理结果发送至格式转换队列");
   });
 
   $("#toggleSplitBtn").addEventListener("click", () => {
@@ -2212,13 +2275,29 @@ function scheduleBatchReconvert() {
       return;
     }
     const entries = [];
+    const usedNames = new Map();
     for (const it of studio.batchItems) {
-      entries.push({ name: it.outName, data: new Uint8Array(await it.outBlob.arrayBuffer()) });
+      let name = it.outName;
+      const key = name.toLowerCase();
+      if (usedNames.has(key)) {
+        const count = usedNames.get(key) + 1;
+        usedNames.set(key, count);
+        const dot = name.lastIndexOf(".");
+        name = dot > 0 ? `${name.slice(0, dot)}-${count}${name.slice(dot)}` : `${name}-${count}`;
+      } else {
+        usedNames.set(key, 1);
+      }
+      entries.push({ name, data: new Uint8Array(await it.outBlob.arrayBuffer()) });
     }
     const zip = encodeStoredZip(entries);
     downloadBlob(zip, `pixeldesk-${studio.batchFormat}-batch.zip`, "application/zip");
     toast(`已打包下载 ${entries.length} 个文件`);
   });
+
+  if (/mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent)) {
+    const kbd = $("#searchKbd");
+    if (kbd) kbd.textContent = "⌘ K";
+  }
 })();
 
 /* ==========================================================================
