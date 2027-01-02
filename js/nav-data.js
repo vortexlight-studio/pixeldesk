@@ -5,6 +5,7 @@ const DATA = [
   desc:"作品集、网页画廊、品牌规范与教程",
   groups:[
     {name:"综合画廊", items:[
+      ["Figma","https://www.figma.com/","多人实时协作 UI 设计与原型工具"],
       ["Behance","https://www.behance.net/","全球设计师作品集"],
       ["Dribbble","https://dribbble.com/","UI 与视觉趋势"],
       ["Pinterest","https://www.pinterest.com/","图片灵感瀑布流"],

@@ -5,17 +5,17 @@ primary_target: "index.html"
 related_targets: []
 ---
 
-# Surface Brief: index.html
+# Surface Brief: index-html
 
 - **Scope:** Whole single-page web application (`index.html`)
 - **Mode:** Operate
-- **Audience & Task:** Visual/UI designers preprocessing images locally (HD Upscale, Moiré Removal, Format Conversion) in the top workbench and jumping to curated or user-saved design resources below.
+- **Audience & Task:** Visual/UI designers and content creators preprocessing images locally (HD Upscale, Moiré Removal, Format Conversion) in the top workbench and jumping to curated or user-saved design resources below.
 
 ## Direction contract
 
-THESIS: PixelDesk opens directly into a working three-tool local image studio above a high-density searchable resource directory, refusing both fluffy SaaS hero banners and uniform pastel bookmark-card grids.
-OWN-WORLD: Deep sumi-graphite studio header and active workbench shell (`#16181B`) set over stone-paper ground (`#F3F3EE`) and crisp coated surfaces (`#FFFFFF`), anchored by studio vermilion (`#D84324`) primary actions, jade (`#1B7A58`) completion states, and tabular monospace strictly for dimensions, byte deltas, and shortcuts.
-STORY: A designer lands, immediately sees the three top tools (高清放大, 清除摩尔纹, 格式转换), drops/pastes an image or loads a one-click sample, inspects real pixel improvement, downloads the result or jumps to external AI tools, and searches/filters/adds design bookmarks below.
-FIRST VIEWPORT: Compact sumi-graphite top bar (brand mark, `⌘K` global search input, `+ 收录站点` button, theme toggle) directly above the full-width 3-tab Image Workbench (`高清放大` active by default, `清除摩尔纹`, `格式转换`) with left drop/comparison canvas stage, right parameter controls + primary export CTA + external pro-tool pills, and the start of the category-filtered Design Directory visible at the fold.
-FORM: Candidate 6 (East Asian graphic studio technical specimen workbench), `seed:690d810f9175f46a` (degraded offline roll disclosed).
+THESIS: PixelDesk runs as a precision brushed-steel split-flap image workbench pinned directly above a high-density ruled design directory, refusing both pastel SaaS glassmorphism and cluttered multi-accent bookmark dashboards.
+OWN-WORLD: Brushed steel frame (`#2A2D31`), recessed graphite surfaces (`#15171A`), matte split-flap black wells (`#0B0B0D`), painted letter white (`#F2F2F2`), steel-light metadata (`#A7AAAF`), signal amber (`#FFB000`) strictly for primary export actions and active state indicators, signal green (`#22C55E`) for local zero-upload readiness, and condensed display type paired with tabular monospace flap readouts.
+STORY: A designer lands and immediately sees a live split-flap pixel workbench with a preloaded before/after sample (no empty box), drags or pastes any image, inspects clarity via split slider or loupe, exports locally, or jumps to any of 146 curated sites (including Figma) and 24 AI terms via `⌘K` search.
+FIRST VIEWPORT: Fixed 200px brushed-steel left rail (single PixelDesk brand mark, category index, local status lamp) beside a crisp opaque top bar (`⌘K` search, quick-access chips, quiet `今日简报` trigger), directly above the unified 3-tab Image Workbench (`高清放大`, `清除摩尔纹`, `格式转换`) featuring a live split-flap telemetry strip (`420×276 → 840×552`), preloaded comparison canvas, simplified right parameter column (advanced sliders tucked under `高级调节`), and the first row of the ruled design directory visible at the fold.
+FORM: Challenger 1 (`signals-instruments-split-flap-concourse`), chosen by user from decision round, `seed:31b5ce609d3dd535`.
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.

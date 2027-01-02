@@ -444,6 +444,7 @@ async function fetchAI() {
   const scroll = $("#bdScroll");
   const cntEl = $("#bdCount");
   const dateEl = $("#bdDate");
+  const statusEl = $("#bdStatus");
   const refreshBtn = $("#bdRefresh");
   let opened = false;
   let lastFocus = null;
@@ -489,10 +490,13 @@ async function fetchAI() {
         if (items && items.length) {
           BRIEF.ai = items;
           saveBriefCache();
+          if (statusEl) statusEl.hidden = true;
           render();
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (statusEl) statusEl.hidden = false;
+      });
   }
 
   function close() {
@@ -520,13 +524,15 @@ async function fetchAI() {
       if (items && items.length) {
         BRIEF.ai = items;
         saveBriefCache();
+        if (statusEl) statusEl.hidden = true;
         render();
         toast("已更新当日 AI 新闻");
       } else {
         toast("暂无更新");
       }
     } catch {
-      toast("刷新失败，已显示缓存内容");
+      if (statusEl) statusEl.hidden = false;
+      toast("刷新失败，已显示离线缓存内容");
     }
     refreshBtn.classList.remove("doing");
   });
@@ -542,7 +548,7 @@ const searchBtn = $("#searchBtn");
 const searchGoBtn = $("#searchGoBtn");
 const wrapEl = document.querySelector(".searchwrap");
 const kbdEl = $("#searchKbd");
-if (kbdEl) kbdEl.textContent = "Ctrl K";
+if (kbdEl) kbdEl.textContent = "/";
 
 function linkKey(l) {
   return l.classList.contains("navall")
@@ -658,6 +664,7 @@ const VIEW_ICONS = {
   }
   const a = document.createElement("a");
   a.className = "navlink navview";
+  a.href = vid === "fav" ? "#viewFav" : "#viewRecent";
   a.dataset.view = vid;
   a.title = label;
   a.innerHTML = `<span class="nico">${VIEW_ICONS[vid]}</span><span class="dot"></span><span class="ntxt">${label}</span><span class="cnt">0</span>`;
@@ -738,7 +745,7 @@ function renderPinStrip() {
     )
   );
   if (!strip.children.length) {
-    const DEF = ["Behance", "Dribbble", "Pinterest", "小红书", "花瓣", "ChatGPT"];
+    const DEF = ["Figma", "Behance", "Dribbble", "花瓣", "小红书", "ChatGPT"];
     DEF.forEach((n) => {
       const hit = ALL.find((it) => it.name === n);
       if (hit) mk(hit.name, hit.url, hit.desc);
@@ -878,6 +885,13 @@ function apply() {
 
   $("#searchFlat").hidden = !searching;
   $("#empty").classList.toggle("show", shown === 0);
+  if (shown === 0 && query) {
+    const qEnc = encodeURIComponent(query);
+    const gl = $("#emptyGoogleLink");
+    const bl = $("#emptyBingLink");
+    if (gl) gl.href = `https://www.google.com/search?q=${qEnc}`;
+    if (bl) bl.href = `https://www.bing.com/search?q=${qEnc}`;
+  }
   $("#resultHint").textContent = query ? `找到 ${shown} 个结果` : "";
   syncClearBtn();
 
@@ -929,9 +943,10 @@ searchInput.addEventListener("input", () => {
   apply();
 });
 clearBtn.addEventListener("click", resetSearch);
+$("#emptyResetBtn")?.addEventListener("click", resetSearch);
 searchBtn?.addEventListener("click", executeExplicitSearch);
 searchGoBtn?.addEventListener("click", executeExplicitSearch);
-$("#topBrandLink")?.addEventListener("click", (e) => {
+const goHome = (e) => {
   e.preventDefault();
   exitSearch();
   if (viewMode) setView(null);
@@ -939,7 +954,9 @@ $("#topBrandLink")?.addEventListener("click", (e) => {
   showAllCats();
   setNav("all");
   window.scrollTo({ top: 0, behavior: "smooth" });
-});
+};
+$("#topBrandLink")?.addEventListener("click", goHome);
+$("#mobBrandLink")?.addEventListener("click", goHome);
 
 /* ==========================================================================
    10. Favorites, Recent History, Custom Site Modal, Scroll Spy
@@ -1054,8 +1071,7 @@ document.addEventListener("keydown", (e) => {
   const tag = (document.activeElement?.tagName || "").toLowerCase();
   const inField = tag === "input" || tag === "textarea" || tag === "select";
 
-  if ((e.key === "/" || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey))) && document.activeElement !== searchInput) {
-    if (e.key === "/" && inField) return;
+  if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !inField && document.activeElement !== searchInput) {
     e.preventDefault();
     searchInput.focus();
     searchInput.select();
@@ -1263,6 +1279,20 @@ async function fileToCanvas(file) {
   }
 }
 
+function updateFlapTelemetry(modeText, dimText) {
+  const mEl = $("#flapModeCell");
+  const dEl = $("#flapDimCell");
+  const tick = (el, txt) => {
+    if (!el || txt == null || el.textContent === txt) return;
+    el.textContent = txt;
+    el.classList.remove("is-flipping");
+    void el.offsetWidth;
+    el.classList.add("is-flipping");
+  };
+  if (modeText) tick(mEl, modeText);
+  if (dimText) tick(dEl, dimText);
+}
+
 function openStudioTool(toolId, scrollIntoView = false) {
   studio.open = true;
   studio.tool = toolId;
@@ -1283,9 +1313,16 @@ function openStudioTool(toolId, scrollIntoView = false) {
   if (isBatch) {
     $("#emptyDropzone").hidden = true;
     $("#compareWorkspace").hidden = true;
+    updateFlapTelemetry(`CONVERT · ${studio.batchFormat.toUpperCase()}`, `${studio.batchItems.length} FILES`);
   } else {
     $("#dropzoneTitle").textContent =
       toolId === "upscale" ? "拖入需要高清放大的图片，或点击选择文件" : "拖入需要清除摩尔纹的屏摄 / 扫描图片";
+    if (studio.isDemo) {
+      const kind = toolId === "moire" ? "moire" : "upscale";
+      studio.sourceCanvas = createDemoSpecimenCanvas(kind);
+      studio.sourceName = kind === "moire" ? "screen-moire-demo.png" : "lowres-poster-demo.png";
+    }
+    updateFlapTelemetry(toolId === "upscale" ? `UPSCALE · ${studio.scale}×` : "DEMOIRE · FFT", null);
     if (studio.sourceCanvas) {
       $("#emptyDropzone").hidden = true;
       $("#compareWorkspace").hidden = false;
@@ -1602,10 +1639,21 @@ function renderSingleResult(out, afterLabel) {
   else $("#downloadMoireBtn").disabled = false;
 
   $("#metaFilename").textContent = studio.sourceName;
-  $("#metaDimensions").textContent =
+  const dimText =
     studio.tool === "upscale"
       ? `${studio.sourceCanvas.width}×${studio.sourceCanvas.height} → ${out.width}×${out.height}`
       : `${out.width}×${out.height} px`;
+  $("#metaDimensions").textContent = dimText;
+  updateFlapTelemetry(
+    studio.tool === "upscale"
+      ? `UPSCALE · ${studio.scale}×`
+      : studio.moireEngine === "ai"
+        ? "DEMOIRE · AI"
+        : "DEMOIRE · FFT",
+    dimText
+  );
+  const demoBanner = $("#demoBanner");
+  if (demoBanner) demoBanner.hidden = !studio.isDemo;
 
   $("#emptyDropzone").hidden = true;
   $("#compareWorkspace").hidden = false;
@@ -1714,6 +1762,7 @@ async function loadSingleImageFile(file) {
   try {
     studio.sourceCanvas = await fileToCanvas(file);
     studio.sourceName = file.name || "pasted-image.png";
+    studio.isDemo = false;
     scheduleSingleProcess();
   } catch (err) {
     toast(err.message || "图片读取失败");
@@ -2020,8 +2069,45 @@ function scheduleBatchReconvert() {
     const kind = studio.tool === "moire" ? "moire" : "upscale";
     studio.sourceCanvas = createDemoSpecimenCanvas(kind);
     studio.sourceName = kind === "moire" ? "screen-moire-demo.png" : "lowres-poster-demo.png";
+    studio.isDemo = true;
     scheduleSingleProcess();
-    toast(kind === "moire" ? "已载入屏摄摩尔纹样张，拖动蓝线对比" : "已载入高清放大样张，可开启 2.5× 放大镜查看");
+    toast(kind === "moire" ? "已载入屏摄摩尔纹样张，拖动中线对比" : "已载入高清放大样张，可开启 2.5× 放大镜查看");
+  });
+
+  $("#toggleBackdropBtn")?.addEventListener("click", (e) => {
+    const vp = $("#pdsViewport");
+    if (!vp) return;
+    const isDark = vp.classList.toggle("is-dark-bg");
+    e.currentTarget.classList.toggle("on", isDark);
+    e.currentTarget.textContent = isDark ? "浅底" : "深底";
+  });
+
+  $("#resetUpscaleBtn")?.addEventListener("click", () => {
+    const p = UPSCALE_PRESETS[studio.upscalePreset || "photo"];
+    $("#upscaleSharpness").value = p.sharpness;
+    $("#upscaleDenoise").value = p.denoise;
+    $("#upscaleClarity").value = p.clarity;
+    $("#valUpscaleSharpness").textContent = `${p.sharpness}%`;
+    $("#valUpscaleDenoise").textContent = `${p.denoise}%`;
+    $("#valUpscaleClarity").textContent = `${p.clarity}%`;
+    scheduleSingleProcess();
+    toast("已恢复默认放大参数");
+  });
+
+  $("#resetMoireBtn")?.addEventListener("click", () => {
+    const p = MOIRE_PRESETS[studio.moirePreset || "screen"];
+    $("#moireFft").value = p.fft;
+    $("#moireChroma").value = p.chroma;
+    $("#moireLuma").value = p.luma;
+    $("#moireRadius").value = p.radius;
+    $("#moireEdge").value = p.edge;
+    $("#valMoireFft").textContent = `${p.fft}%`;
+    $("#valMoireChroma").textContent = `${p.chroma}%`;
+    $("#valMoireLuma").textContent = `${p.luma}%`;
+    $("#valMoireRadius").textContent = `${p.radius} px`;
+    $("#valMoireEdge").textContent = `${p.edge}%`;
+    scheduleSingleProcess();
+    toast("已恢复默认去纹参数");
   });
 
   const pdsStage = $("#pdsStage");
@@ -2327,17 +2413,15 @@ function scheduleBatchReconvert() {
     downloadBlob(zip, `pixeldesk-${studio.batchFormat}-batch.zip`, "application/zip");
     toast(`已打包下载 ${entries.length} 个文件`);
   });
-
-  if (/mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent)) {
-    const kbd = $("#searchKbd");
-    if (kbd) kbd.textContent = "⌘ K";
-  }
 })();
 
 /* ==========================================================================
    12. Initial Render Bootstrap
    ========================================================================== */
 showAllCats();
+studio.isDemo = true;
+studio.sourceCanvas = createDemoSpecimenCanvas("upscale");
+studio.sourceName = "lowres-poster-demo.png";
 openStudioTool("upscale", false);
 syncFormatUI();
 updatePinCount();

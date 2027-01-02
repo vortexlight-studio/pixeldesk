@@ -1,25 +1,35 @@
-# Design System — PixelDesk · Search World
+# Design System — PixelDesk · 像素工坊
 
 ## North Star
-"Bright Cobalt Light Studio & Zero-Upload Optical Desk" — Desktop-first (`1440×900` & `1920×1080`) light-only design workbench pinning three daily-use local image tools (`高清放大`, `清除摩尔纹`, `格式转换`) above a 145-site curated design directory and 24-term AI Glossary.
+**Crisp Blue & White Modern Tool Standard** — Logo-matched pure white (`#FFFFFF`) and light slate (`#F8FAFC`) studio anchored by cobalt blue (`#2563EB` / `#1D4ED8`), zero ambient glow orbs, zero frosted glass, zero `!important` overrides. Pins three zero-upload local image tools (`高清放大`, `清除摩尔纹`, `格式转换`) with a preloaded live split-compare specimen directly above a 146-site design directory and 24-term AI Glossary.
 
-## Color Palette (Light-Only)
-- **Primary Cobalt**: `#2563EB` (`--accent`, `--hot`), Deep Cobalt `#1D4ED8` (active chips/buttons for WCAG AA ≥ 5.1:1), Sky Accent `#0EA5E9` (brand gradient end)
-- **Surfaces**: Ice-Blue Canvas `#EDF4FF` (`#F4F8FF → #E9F2FF → #E4EEFF`), Pure White Elevated Surface `#FFFFFF` (`--elev`), Soft Slate Tint `#F8FAFC`, `#F4F8FF`, `#EFF6FF`
-- **Ink**: Primary `#0F172A` (`--ink`), Secondary `#475569` (`--ink2`), Muted Accessible `#526077` / `#64748B` (`--ink3`, WCAG AA ≥ 4.5:1 on white)
-- **Borders**: Hairline Blue `rgba(37,99,235,.14)` (`--line`), Subtle `rgba(37,99,235,.07)` (`--line2`), Neutral `#E2E8F0`, `#CBD5E1`
+## Color Tokens
+- **Surfaces**:
+  - `--bg`: `#F8FAFC` (Crisp studio off-white ground & opaque sticky topbar)
+  - `--surface`: `#FFFFFF` (Pure white sidebar, workbench, site cards, search input, drawer)
+  - `--surface-2`: `#F1F5F9` (Canvas well & subtle secondary fill)
+- **Borders**:
+  - `--line`: `#E2E8F0` (1px hairline neutral dividers)
+  - `--line-strong`: `#CBD5E1` (Control & button borders)
+- **Ink (WCAG AA ≥ 7.2:1 on light surfaces)**:
+  - `--ink`: `#0F172A` (Primary slate ink)
+  - `--ink2`: `#334155` (Secondary descriptions & labels)
+  - `--ink3`: `#475569` (Metadata, domains, placeholders)
+- **Brand Blue (Logo-matched)**:
+  - `--accent`: `#2563EB` (Primary CTA fill with `#FFFFFF` ink, split-slider handle, active borders)
+  - `--accent-hover`: `#1D4ED8` (Hover CTA & active text — WCAG AA ≥ 6.7:1 on `#EFF6FF`)
+  - `--accent-soft`: `#EFF6FF` (Unified selection tint for active nav, tabs, segmented buttons, filter chips)
+  - `--accent-line`: `#93C5FD` (Active selection hairline border)
+- **Signals**:
+  - `--green`: `#16A34A` / `--green-ink`: `#15803D` (Local zero-upload readiness lamp & byte-saving readout)
+  - `--red`: `#DC2626` (Cancel / error state)
 
 ## Typography
-- **Brand Display**: `"Monument Extended"` (Ultrabold `800` for `Pixel`, Light `300` for `Desk`, self-hosted in `assets/fonts/`)
-- **UI & Body**: `"Inter", "PingFang SC", "HarmonyOS Sans SC", system-ui, sans-serif`
-- **Measurements & Code**: `"JetBrains Mono", "SF Mono", Consolas, monospace` (dimensions, byte sizes, dates, domains, keyboard shortcuts)
+- **Display**: `"Barlow Condensed"` (self-hosted in `assets/fonts/`, weights `400` / `700`) for `PIXELDESK` lockup and English section subheads.
+- **UI & Body**: `"PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Inter", system-ui, sans-serif` (`14px` base, minimum `12px` floor everywhere).
+- **Tabular Data**: `"JetBrains Mono", "SF Mono", ui-monospace, monospace` with `font-variant-numeric: tabular-nums` for dimensions, counters, dates, domains, and keyboard shortcuts.
 
-## Radii & Spacing
-- **Radii**: `6px` (tags/chips), `7px–9px` (controls/buttons), `10px–12px` (cards/dropzone), `14px–16px` (search bar, studio shell, glossary cards), `999px` (pills), continuous superellipse squircle (`assets/logo.svg`)
-- **Spacing**: `4px`, `8px`, `12px`, `16px`, `20px`, `28px`, `44px`
-
-## Rules
-- **Light-Only Studio**: Pure `#FFFFFF` workbench and search bar over soft ice-blue ambient glow; no dark mode.
-- **Unified Studio Height**: Fixed responsive desktop height (`clamp(540px, calc(100vh - 350px), 720px)`) so switching between the 3 tools never shifts page layout.
-- **Accessible Contrast Floor**: All body text, placeholders, domains, and labels maintain WCAG AA ≥ 4.5:1 contrast and ≥ 11px size.
-- **Immutable Static Caching**: Serve `/models/*` (`esdnet.onnx`) and `/assets/fonts/*` with `Cache-Control: public, max-age=31536000, immutable` via Cloudflare Pages `_headers`.
+## Interaction & Responsive Rules
+- **Single Selection Grammar**: Active nav, tabs, segmented options, and filter chips all share `#EFF6FF` fill + `#1D4ED8` text + `#93C5FD` border. Only primary export/search CTAs use solid `#2563EB`.
+- **Canvas Backdrop Switch**: Built-in `深底 / 浅底` checkerboard toggle inside `.pds-viewport`.
+- **Responsive Breakpoints**: `1180px` (3-col), `980px` (stacked workbench), `860px` (top scrollable category bar, full-width search, visible 34×34px card actions), `560px` (1-col cards, zero horizontal overflow).
